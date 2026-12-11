@@ -21,6 +21,7 @@ import { STUDENT_SIGN_IN, studentApi } from '../../lib/student-api'
   is a redirect, not the security boundary.
 */
 const PORTAL_NAV = [
+  { to: '/learn/courses', label: 'My courses' },
   { to: '/learn/assignments', label: 'Assignments' },
   { to: '/learn/quizzes', label: 'Quizzes' },
 ] as const

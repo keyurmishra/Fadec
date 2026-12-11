@@ -79,6 +79,7 @@ import { auth } from './auth/routes'
 import type { Env } from './env'
 import { readBody } from './http'
 import { saveRsvp, saveSubscriber, submitApplication } from './admissions'
+import { coursesForStudent, teacherRoster } from './enrolment'
 
 // The Worker in front of the static site. Every form posts here and each route
 // validates its input with the same rules the browser uses. Accounts, sessions,
@@ -219,6 +220,8 @@ app.post('/api/subscribe', async (c) => {
 */
 const noSession = () => apiError(401, 'Sign in to the teaching studio to continue.')
 const notYours = () => apiError(404, 'That course could not be found.')
+/** Archiving belongs to the academy office: the studio cannot publish or unpublish an archived course. */
+const archivedByOffice = () => apiError(409, 'The academy office has archived this course. Ask them to restore it first.')
 
 const noStudentSession = () => apiError(401, 'Sign in to the student portal to continue.')
 
@@ -243,6 +246,14 @@ app.get('/api/teacher/courses', async (c) => {
 })
 
 /** A course belonging to another teacher answers exactly like a missing one. */
+/** The caller's own courses, each with its active students. Withdrawn students are not listed. */
+app.get('/api/teacher/roster', async (c) => {
+  const teacher = await teacherFrom(c)
+  if (!teacher) return noSession()
+  c.header('cache-control', 'no-store')
+  return c.json(await teacherRoster(c.env.DB, teacher.teacherId))
+})
+
 app.get('/api/teacher/courses/:courseId', async (c) => {
   const teacher = await teacherFrom(c)
   if (!teacher) return noSession()
@@ -374,6 +385,7 @@ app.post('/api/teacher/courses/:courseId/publish', async (c) => {
   const courseId = courseIdParam(c)
   const course = await courseForTeacher(db, teacher.teacherId, courseId)
   if (!course) return notYours()
+  if (course.status === 'ARCHIVED') return archivedByOffice()
   const publish = await publishValidation(db, course, courseId)
   if (!publish.canPublish) return c.json({ error: 'Some publish requirements are unmet.', publish }, 422)
   const updated = await setCourseStatus(db, teacher.teacherId, courseId, 'PUBLISHED')
@@ -387,6 +399,9 @@ app.post('/api/teacher/courses/:courseId/unpublish', async (c) => {
   if (!teacher) return noSession()
   const db = c.env.DB
   const courseId = courseIdParam(c)
+  const course = await courseForTeacher(db, teacher.teacherId, courseId)
+  if (!course) return notYours()
+  if (course.status === 'ARCHIVED') return archivedByOffice()
   const updated = await setCourseStatus(db, teacher.teacherId, courseId, 'UNPUBLISHED')
   if (!updated) return notYours()
   const [sections, publish] = await Promise.all([outlineFor(db, courseId), publishValidation(db, updated, courseId)])
@@ -1313,6 +1328,14 @@ app.put('/api/teacher/quiz-attempts/:attemptId/answers/:questionId', async (c) =
   the student's own enrolments answers 404 rather than 403, which is the
   ownership rule the studio uses too.
 */
+/** Published courses the student is actively enrolled in, with what is open on each. */
+app.get('/api/student/courses', async (c) => {
+  const student = await studentFrom(c)
+  if (!student) return noStudentSession()
+  c.header('cache-control', 'no-store')
+  return c.json(await coursesForStudent(c.env.DB, student.id))
+})
+
 app.get('/api/student/me', async (c) => {
   const student = await studentFrom(c)
   if (!student) return noStudentSession()
