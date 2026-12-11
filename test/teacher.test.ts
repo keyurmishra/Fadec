@@ -1,32 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { call, cookieFrom, OTHER_TEACHER, studentCookie, TEACHER, teacherCookie } from './harness'
+import { call, OTHER_TEACHER, studentCookie, TEACHER, teacherCookie } from './harness'
 
 describe('teacher session', () => {
-  it('validates the sign-in shape before looking anyone up', async () => {
-    const res = await call('/api/teacher/signin', { body: { email: 'x', teacherId: 'nope' } })
-    expect(res.status).toBe(422)
-    expect(Object.keys(res.json.fieldErrors).sort()).toEqual(['email', 'teacherId'])
-  })
-
-  it('gives one answer for a wrong email and a wrong id', async () => {
-    const wrongEmail = await call('/api/teacher/signin', { body: { ...TEACHER, email: 'someone@fadec.example' } })
-    const wrongId = await call('/api/teacher/signin', { body: { ...TEACHER, teacherId: 'TCH-2011-999' } })
-    expect(wrongEmail.status).toBe(401)
-    expect(wrongId.status).toBe(401)
-    expect(wrongEmail.json).toEqual(wrongId.json)
-    expect(wrongEmail.headers.get('set-cookie')).toBeNull()
-  })
-
-  it('signs in case-insensitively and sets an HttpOnly cookie', async () => {
-    const res = await call('/api/teacher/signin', { body: { email: TEACHER.email.toUpperCase(), teacherId: TEACHER.teacherId.toLowerCase() } })
-    expect(res.status).toBe(200)
-    expect(res.json).toEqual(expect.objectContaining({ teacherId: TEACHER.teacherId, demo: true }))
-    expect(res.headers.get('set-cookie')).toMatch(/HttpOnly/)
-
-    const me = await call('/api/teacher/me', { cookie: cookieFrom(res.headers) })
+  it('knows the signed-in teacher from the account, not from the client', async () => {
+    const me = await call('/api/teacher/me', { cookie: await teacherCookie() })
     expect(me.status).toBe(200)
-    expect(me.json.teacherId).toBe(TEACHER.teacherId)
+    expect(me.json).toEqual(expect.objectContaining({ teacherId: TEACHER.teacherId, email: TEACHER.email }))
   })
 
   it('answers 401 without a session on every studio route', async () => {
@@ -34,45 +14,21 @@ describe('teacher session', () => {
       const res = await call(path)
       expect(res.status, path).toBe(401)
     }
-    expect((await call('/api/teacher/me', { cookie: 'fadec_teacher=TCH-0000-000' })).status).toBe(401)
+    // The retired demo cookies name nobody.
+    expect((await call('/api/teacher/me', { cookie: 'fadec_teacher=TCH-2011-004' })).status).toBe(401)
+    expect((await call('/api/teacher/me', { cookie: 'fadec_session=TCH-2011-004' })).status).toBe(401)
   })
 
-  it('refuses to sign a teacher in when no teacher secret is configured', async () => {
-    const res = await call('/api/teacher/signin', { body: TEACHER, teacherSecret: null })
-    expect(res.status).toBe(503)
-    expect(res.headers.get('set-cookie')).toBeNull()
+  it('does not let a student into the studio', async () => {
+    const cookie = await studentCookie()
+    expect((await call('/api/teacher/me', { cookie })).status).toBe(401)
+    expect((await call('/api/teacher/courses', { cookie })).status).toBe(401)
   })
 
-  it('rejects forged, tampered and cross-portal teacher cookies', async () => {
-    const cookie = await teacherCookie()
-    expect(cookie).toMatch(/^fadec_teacher=v1\.TCH-2011-004\.\d+\.[0-9a-f]{64}$/)
-    const [, , expiry, signature] = cookie.split('=')[1].split('.')
-
-    // The old demo cookie was a bare teacher id: writing one must no longer work.
-    const forged = [
-      'fadec_teacher=TCH-2011-004',
-      `fadec_teacher=v1.TCH-2015-011.${expiry}.${signature}`,
-      `fadec_teacher=v1.TCH-2011-004.${Number(expiry) + 1}.${signature}`,
-      'fadec_teacher=v1.TCH-2011-004.9999999999999.00',
-    ]
-    for (const value of forged) {
-      expect((await call('/api/teacher/me', { cookie: value })).status, value).toBe(401)
-      // The quiz routes went async with this session; they must refuse a forgery too, not fall through to 404.
-      expect((await call('/api/teacher/quizzes', { cookie: value })).status, value).toBe(401)
-    }
-    expect((await call('/api/teacher/quizzes', { cookie })).status).toBe(200)
-
-    // A student cookie relabelled as a teacher one fails, even with the same secret on both portals.
-    const student = (await studentCookie()).split('=')[1]
-    expect((await call('/api/teacher/me', { cookie: `fadec_teacher=${student}` })).status).toBe(401)
-    expect((await call('/api/teacher/me', { cookie, teacherSecret: 'some-other-secret' })).status).toBe(401)
-    expect((await call('/api/teacher/me', { cookie })).status).toBe(200)
-  })
-
-  it('clears the cookie on sign-out', async () => {
-    const res = await call('/api/teacher/signout', { method: 'POST' })
-    expect(res.status).toBe(200)
-    expect(res.headers.get('set-cookie')).toMatch(/Max-Age=0/)
+  it('has retired the demo sign-in routes', async () => {
+    expect((await call('/api/teacher/signin', { body: { email: TEACHER.email, teacherId: TEACHER.teacherId } })).status).toBe(404)
+    expect((await call('/api/student/signin', { body: { email: 'priya.nair@fadec.example', studentId: 'PPL-26-00001' } })).status).toBe(404)
+    expect((await call('/api/signin', { body: { email: 'priya.nair@fadec.example', studentId: 'PPL-26-00001' } })).status).toBe(404)
   })
 })
 

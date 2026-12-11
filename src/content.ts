@@ -24,7 +24,7 @@ export const NAV = [
   { label: 'Admissions', to: '/admissions' },
   { label: 'Briefings', to: '/events' },
   { label: 'Fees', to: '/admissions#fees' },
-  { label: 'Student hub', to: '/dashboard' },
+  { label: 'Student portal', to: '/learn' },
 ] as const
 
 export const HERO = {
@@ -462,6 +462,6 @@ export const FOOTER = {
   columns: [
     { title: 'Study', links: [{ label: 'All courses', to: '/programmes' }, { label: 'Licences', to: '/programmes?award=Licence' }, { label: 'Certificates', to: '/programmes?award=Certificate' }, { label: 'Briefings', to: '/events' }] },
     { title: 'Apply', links: [{ label: 'Admissions', to: '/admissions' }, { label: 'Fees and funding', to: '/admissions#fees' }, { label: 'Start an application', to: '/apply' }] },
-    { title: 'Students', links: [{ label: 'Student hub', to: '/dashboard' }, { label: 'Style guide', to: '/styleguide' }] },
+    { title: 'Students', links: [{ label: 'Student portal', to: '/learn' }, { label: 'Style guide', to: '/styleguide' }] },
   ],
 }

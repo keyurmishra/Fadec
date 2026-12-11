@@ -2,12 +2,18 @@ import { MotionConfig } from 'motion/react'
 import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router'
 
+import { Account } from './account/Account'
+import { RequireSession } from './account/session'
+import { SetPassword } from './account/SetPassword'
+import { SignIn } from './account/SignIn'
+import { AdminAccounts } from './admin/Accounts'
+import { AdminShell } from './admin/AdminShell'
 import { Footer } from './components/Footer'
+import { Header } from './components/Header'
 import { ToastProvider } from './components/Toast'
 import { StoreProvider } from './lib/store'
 import { Admissions } from './pages/Admissions'
 import { Apply } from './pages/Apply'
-import { Dashboard } from './pages/Dashboard'
 import { Events } from './pages/Events'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
@@ -20,7 +26,6 @@ import { StudentAssignmentDetail } from './learn/pages/AssignmentDetail'
 import { StudentAssignments } from './learn/pages/Assignments'
 import { StudentQuizDetail } from './learn/pages/QuizDetail'
 import { StudentQuizzes } from './learn/pages/Quizzes'
-import { StudentSignIn } from './learn/pages/SignIn'
 import { RequireTeacher, TeacherShell } from './teacher/components/TeacherShell'
 import { TeacherAssignmentDetail } from './teacher/pages/AssignmentDetail'
 import { TeacherAssignments } from './teacher/pages/Assignments'
@@ -33,7 +38,6 @@ import { TeacherPlaceholder } from './teacher/pages/Placeholder'
 import { TeacherQuizAttempt } from './teacher/pages/QuizAttempt'
 import { TeacherQuizDetail } from './teacher/pages/QuizDetail'
 import { TeacherQuizzes } from './teacher/pages/Quizzes'
-import { TeacherSignIn } from './teacher/pages/TeacherSignIn'
 import { TeacherSubjectDetail } from './teacher/pages/SubjectDetail'
 import { TeacherSubmissionDetail } from './teacher/pages/SubmissionDetail'
 import { TeacherSubmissions } from './teacher/pages/Submissions'
@@ -65,7 +69,12 @@ function AppRoutes() {
   // Both signed-in workspaces carry their own chrome, so the marketing footer
   // stays out of them.
   const isStudio =
-    pathname === '/teach' || pathname.startsWith('/teach/') || pathname === '/learn' || pathname.startsWith('/learn/')
+    pathname === '/teach' ||
+    pathname.startsWith('/teach/') ||
+    pathname === '/learn' ||
+    pathname.startsWith('/learn/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/')
 
   return (
     <>
@@ -76,13 +85,53 @@ function AppRoutes() {
           <Route path="programmes/:slug" element={<ProgrammeDetail />} />
           <Route path="admissions" element={<Admissions />} />
           <Route path="apply" element={<Apply />} />
-          <Route path="dashboard" element={<Dashboard />} />
+          {/* The old device-only student hub is retired: its address opens the real portal. */}
+          <Route path="dashboard" element={<Navigate to="/learn" replace />} />
+
+          <Route
+            path="signin"
+            element={
+              <>
+                <Header />
+                <SignIn />
+              </>
+            }
+          />
+          <Route
+            path="account/password"
+            element={
+              <>
+                <Header />
+                <SetPassword />
+              </>
+            }
+          />
+          <Route
+            path="account"
+            element={
+              <RequireSession>
+                <Header />
+                <Account />
+              </RequireSession>
+            }
+          />
+          <Route
+            path="admin"
+            element={
+              <RequireSession workspace="ACADEMY_ADMIN">
+                <AdminShell />
+              </RequireSession>
+            }
+          >
+            <Route index element={<Navigate to="/admin/accounts" replace />} />
+            <Route path="accounts" element={<AdminAccounts />} />
+          </Route>
           <Route path="subjects" element={<StudentSubjects />} />
           <Route path="subjects/:subjectId" element={<StudentSubjectDetail />} />
           <Route path="events" element={<Events />} />
           <Route path="styleguide" element={<Styleguide />} />
 
-          <Route path="learn/signin" element={<StudentSignIn />} />
+          <Route path="learn/signin" element={<SignIn workspace="STUDENT" />} />
           <Route
             path="learn"
             element={
@@ -98,7 +147,7 @@ function AppRoutes() {
             <Route path="quizzes/:quizId" element={<StudentQuizDetail />} />
           </Route>
 
-          <Route path="teach/signin" element={<TeacherSignIn />} />
+          <Route path="teach/signin" element={<SignIn workspace="TEACHER" />} />
           <Route
             path="teach"
             element={
@@ -184,7 +233,7 @@ function AppRoutes() {
                   title="Profile & Settings"
                   phase="Phase 7"
                   description="Your teaching profile, assigned courses and notification preferences."
-                  items={['Profile photo and department', 'Assigned courses', 'Password and active sessions', 'Notification preferences']}
+                  items={['Profile photo and department', 'Assigned courses', 'Notification preferences']}
                 />
               }
             />

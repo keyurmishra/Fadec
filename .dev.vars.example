@@ -1,8 +1,7 @@
 # Copy to .dev.vars for local development. Wrangler reads this file and keeps it
 # out of git; deployed environments set the same names as Worker secrets.
 #
-# HMAC keys for the signed session cookies. Any local values work; a production
-# deployment without one refuses to sign that kind of user in (503) instead of
-# falling back to a guessable default. Use a different value for each.
-STUDENT_SESSION_SECRET="local-development-only-change-me"
-TEACHER_SESSION_SECRET="local-development-only-teacher-change-me"
+# Nothing is required at the moment. Sessions are random tokens stored (hashed)
+# in D1, so the old STUDENT_SESSION_SECRET and TEACHER_SESSION_SECRET signing
+# keys are no longer read and can be deleted from .dev.vars and from any
+# deployed environment.

@@ -16,7 +16,7 @@ import type { TeacherActivityDTO, TeacherDashboardDTO } from '../contracts/teach
 import { assessmentDigest } from './assignments'
 import { coursesForTeacher } from './courses'
 import { courseCountsMany } from './curriculum'
-import { TEACHERS } from './fixtures'
+import type { TeacherIdentityDTO } from '../contracts/teaching'
 import { query, queryOne, type Db } from './sql'
 
 /** How many feed rows the overview shows. */
@@ -86,9 +86,9 @@ async function activityFor(db: Db, teacherId: string): Promise<TeacherActivityDT
     })
 }
 
-export async function dashboardForTeacher(db: Db, teacherId: string): Promise<TeacherDashboardDTO | null> {
-  const teacher = TEACHERS.find((t) => t.teacherId === teacherId)
-  if (!teacher) return null
+/** The overview for a teacher already resolved from the signed-in account. */
+export async function dashboardForTeacher(db: Db, teacher: TeacherIdentityDTO): Promise<TeacherDashboardDTO> {
+  const teacherId = teacher.teacherId
 
   const courses = await coursesForTeacher(db, teacherId)
   const courseIds = courses.map((course) => course.id)

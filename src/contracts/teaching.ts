@@ -21,13 +21,6 @@ export type TeacherIdentityDTO = {
   avatarUrl: string | null
 }
 
-/** Session returned by `POST /api/teacher/signin`. */
-export type TeacherSessionDTO = TeacherIdentityDTO & {
-  /** True while sign-in is email plus teacher ID with no password; the session cookie itself is signed. */
-  demo: boolean
-  expiresAt: IsoDateTime
-}
-
 /**
  * A course as its own teacher sees it. Extends the public summary with the
  * counts the studio needs, so a course card never costs a second request.

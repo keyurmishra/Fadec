@@ -124,7 +124,7 @@ export function Apply() {
                 {c ? `, ${c.label}` : ''}.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button to="/dashboard">Track it in the student hub</Button>
+                <Button to="/">Back to the home page</Button>
                 <Button to="/events" variant="secondary">
                   Book an open day
                 </Button>

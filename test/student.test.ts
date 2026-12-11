@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { call, cookieFrom, STUDENT, studentCookie, teacherCookie } from './harness'
+import { call, STUDENT, studentCookie, teacherCookie } from './harness'
 
 // The seeded assignments have fixed dates, so pin "now" inside their windows:
 // a-02 (PPL) is open from 20 Nov to 2 Dec, a-03 (PPL) opens on 2 Dec.
@@ -11,60 +11,22 @@ beforeAll(() => {
 afterAll(() => vi.useRealTimers())
 
 describe('student session', () => {
-  it('refuses to sign anyone in when no session secret is configured', async () => {
-    const res = await call('/api/student/signin', { body: STUDENT, secret: null })
-    expect(res.status).toBe(503)
-    expect(res.headers.get('set-cookie')).toBeNull()
-  })
-
-  it('gives one answer for a wrong email and a wrong student number', async () => {
-    const wrongEmail = await call('/api/student/signin', { body: { ...STUDENT, email: 'someone@fadec.example' } })
-    const wrongNo = await call('/api/student/signin', { body: { ...STUDENT, studentId: 'PPL-26-99999' } })
-    expect(wrongEmail.status).toBe(401)
-    expect(wrongNo.status).toBe(401)
-    expect(wrongEmail.json).toEqual(wrongNo.json)
-  })
-
-  it('signs in with a signed, HttpOnly cookie and knows who is calling', async () => {
-    const res = await call('/api/student/signin', { body: STUDENT })
-    expect(res.status).toBe(200)
-    expect(res.json).toEqual(expect.objectContaining({ id: 'u-001', email: STUDENT.email, demo: true }))
-    const header = res.headers.get('set-cookie') ?? ''
-    expect(header).toMatch(/^fadec_student=v1\.u-001\.\d+\.[0-9a-f]{64};/)
-    expect(header).toMatch(/HttpOnly/)
-    expect(header).not.toMatch(/Secure/)
-    expect(res.headers.get('cache-control')).toBe('no-store')
-
-    const me = await call('/api/student/me', { cookie: cookieFrom(res.headers) })
+  it('knows the signed-in student from the account, not from the client', async () => {
+    const me = await call('/api/student/me', { cookie: await studentCookie() })
     expect(me.status).toBe(200)
-    expect(me.json.id).toBe('u-001')
+    expect(me.json).toEqual({ id: 'u-001', studentNo: 'PPL-26-00001', name: 'Priya Nair', email: STUDENT.email, cohort: 'PPL 2026-A' })
+    expect(me.headers.get('cache-control')).toBe('no-store')
   })
 
-  it('rejects a tampered, forged or expired cookie', async () => {
-    const cookie = await studentCookie()
-    const [, , expiry, signature] = cookie.split('=')[1].split('.')
-
-    const otherStudent = `fadec_student=v1.u-002.${expiry}.${signature}`
-    const longerLife = `fadec_student=v1.u-001.${Number(expiry) + 1}.${signature}`
-    for (const forged of [otherStudent, longerLife, 'fadec_student=v1.u-001.9999999999999.00', 'fadec_student=garbage']) {
-      expect((await call('/api/student/me', { cookie: forged })).status, forged).toBe(401)
-    }
-
-    // A cookie signed with a different secret is not accepted either.
-    expect((await call('/api/student/me', { cookie, secret: 'some-other-secret' })).status).toBe(401)
-
-    vi.setSystemTime(Number(expiry) + 1)
-    try {
-      expect((await call('/api/student/me', { cookie })).status).toBe(401)
-    } finally {
-      vi.setSystemTime(new Date('2026-11-25T12:00:00.000Z'))
-    }
+  it('does not let a teacher into the student portal', async () => {
+    expect((await call('/api/student/me', { cookie: await teacherCookie() })).status).toBe(401)
   })
 
   it('answers 401 without a session', async () => {
     for (const path of ['/api/student/me', '/api/student/assignments', '/api/student/assignments/a-02']) {
       expect((await call(path)).status, path).toBe(401)
     }
+    expect((await call('/api/student/me', { cookie: 'fadec_student=v1.u-001.9999999999999.00' })).status).toBe(401)
   })
 })
 
@@ -92,7 +54,7 @@ describe('student assignments', () => {
 
   it('starts, saves and hands in an attempt once', async () => {
     // Sam has not handed a-02 in yet in the seed data (Priya already has).
-    const cookie = await studentCookie({ email: 'sam.whitfield@fadec.example', studentId: 'PPL-26-00008' })
+    const cookie = await studentCookie({ email: 'sam.whitfield@fadec.example' })
     const started = await call('/api/student/assignments/a-02/attempt', { cookie, method: 'POST' })
     expect(started.status).toBe(200)
     const attemptId = started.json.id
@@ -107,7 +69,7 @@ describe('student assignments', () => {
     expect(saved.status).toBe(200)
 
     // Another student cannot see or hand in this attempt.
-    const other = await studentCookie({ email: 'theo.bennett@fadec.example', studentId: 'PPL-26-00002' })
+    const other = await studentCookie({ email: 'theo.bennett@fadec.example' })
     expect((await call(`/api/student/attempts/${attemptId}/submit`, { cookie: other, body: { text: 'Hijack' } })).status).toBe(404)
 
     expect((await call(`/api/student/attempts/${attemptId}/submit`, { cookie, body: { text: '   ' } })).status).toBe(422)

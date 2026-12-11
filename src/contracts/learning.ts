@@ -72,13 +72,6 @@ export type StudentIdentityDTO = {
   cohort: string
 }
 
-/** Returned by `POST /api/student/signin`, behind a signed session cookie. */
-export type StudentSessionDTO = StudentIdentityDTO & {
-  /** Seeded accounts and a demo credential until real auth lands. */
-  demo: boolean
-  expiresAt: IsoDateTime
-}
-
 /**
  * A published assignment as its students see it. There is no DRAFT value: an
  * unpublished assignment is not part of any student payload, and the window is

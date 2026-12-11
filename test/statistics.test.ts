@@ -85,8 +85,8 @@ describe('teacher overview', () => {
 
     // A PPL student who has not handed a-01 in opens a draft and stops there.
     let opened = false
-    for (const [name, no] of PPL_STUDENTS) {
-      const student = await studentCookie({ email: `${name}@fadec.example`, studentId: no })
+    for (const [name] of PPL_STUDENTS) {
+      const student = await studentCookie({ email: `${name}@fadec.example` })
       if ((await call('/api/student/assignments/a-01/attempt', { cookie: student, method: 'POST' })).status === 200) {
         opened = true
         break
