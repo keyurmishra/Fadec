@@ -49,7 +49,7 @@ const SELECT_QUIZ = `
   FROM quizzes z
   JOIN courses c ON c.id = z.course_id
   JOIN course_enrolments e ON e.course_id = c.id AND e.student_id = ?1 AND e.status = 'ACTIVE'
-  WHERE z.published_at IS NOT NULL`
+  WHERE z.published_at IS NOT NULL AND c.status <> 'ARCHIVED'`
 
 /* A student never sees DRAFT: the query above has already removed it. */
 const studentStatus = (row: StudentQuizRow): StudentQuizStatus => quizStatus(row) as StudentQuizStatus
@@ -147,6 +147,7 @@ function attemptDto(row: AttemptRow, answers: AnswerRow[], quiz: Pick<StudentQui
 const SELECT_ATTEMPT = `
   SELECT t.* FROM quiz_attempts t
   JOIN quizzes z ON z.id = t.quiz_id
+  JOIN courses c ON c.id = z.course_id AND c.status <> 'ARCHIVED'
   JOIN course_enrolments e ON e.course_id = z.course_id AND e.student_id = ?1 AND e.status = 'ACTIVE'
   WHERE t.student_id = ?1 AND z.published_at IS NOT NULL`
 

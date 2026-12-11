@@ -441,7 +441,7 @@ export function TeacherCourseDetail() {
                 <dd className="figures">{sections.length}</dd>
               </div>
             </dl>
-            <Link to="/teach/students" className="text-[12.5px] text-muted underline decoration-line-strong underline-offset-4 hover:text-fg">
+            <Link to={`/teach/students?course=${encodeURIComponent(courseId)}`} className="text-[12.5px] text-muted underline decoration-line-strong underline-offset-4 hover:text-fg">
               View enrolled students
             </Link>
           </Card>

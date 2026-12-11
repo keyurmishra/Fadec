@@ -158,6 +158,13 @@ export type AdminActionKind =
   | 'ROLES_CHANGED'
   | 'PASSWORD_LINK_CREATED'
   | 'SESSIONS_REVOKED'
+  | 'COURSE_CREATED'
+  | 'COURSE_UPDATED'
+  | 'COURSE_REASSIGNED'
+  | 'COURSE_ARCHIVED'
+  | 'COURSE_RESTORED'
+  | 'STUDENTS_ENROLLED'
+  | 'STUDENT_WITHDRAWN'
 
 /** One row of the admin audit log. */
 export type AdminActionDTO = {
@@ -166,5 +173,7 @@ export type AdminActionDTO = {
   action: AdminActionKind
   actorEmail: string
   targetEmail: string | null
+  /** The course a course or enrolment action was about. */
+  targetCourse: string | null
   detail: string
 }

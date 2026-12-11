@@ -1,4 +1,4 @@
-import { ArrowLeft, UserPlus } from 'lucide-react'
+import { ArrowLeft, BookOpen, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -13,6 +13,7 @@ import type { PasswordLinkDTO } from '../contracts/auth'
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { LinkModal } from './Accounts'
+import { StudentCoursesModal } from './StudentCourses'
 import { FUNDING_LABEL, STATUS_ACTION, STATUS_LABEL, STATUS_TONE, fmtDay } from './labels'
 
 /*
@@ -28,6 +29,7 @@ export function AdminApplicationDetail() {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [moving, setMoving] = useState<ApplicationStatus | null>(null)
   const [creating, setCreating] = useState(false)
+  const [enrolling, setEnrolling] = useState(false)
   const [link, setLink] = useState<{ link: PasswordLinkDTO; account: CreateApplicantAccountResultDTO['account'] } | null>(null)
   useDocumentTitle(load.status === 'ready' ? `${load.app.name} · Applications` : 'Application · Academy admin')
 
@@ -98,12 +100,19 @@ export function AdminApplicationDetail() {
       </div>
 
       {app.accountUserId && (
-        <Card className="p-4 text-[13.5px]">
-          A student account was created from this application. Manage it, or issue a new set-up link, under{' '}
-          <Link to="/admin/accounts" className="underline underline-offset-2">
-            Accounts
-          </Link>
-          .
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4 text-[13.5px]">
+          <span>
+            A student account was created from this application. Manage it, or issue a new set-up link, under{' '}
+            <Link to="/admin/accounts" className="underline underline-offset-2">
+              Accounts
+            </Link>
+            .
+          </span>
+          {app.studentId && (
+            <Button size="sm" variant="secondary" icon={<BookOpen className="size-4" aria-hidden />} onClick={() => setEnrolling(true)}>
+              Enrol in a course
+            </Button>
+          )}
         </Card>
       )}
       {possibleDuplicateNote(app)}
@@ -175,8 +184,14 @@ export function AdminApplicationDetail() {
         />
       )}
       {link && <LinkModal value={link} onClose={() => setLink(null)} />}
+      {enrolling && app.studentId && <StudentCoursesModal studentId={app.studentId} suggestCategory={categoryFor(app.programme)} onClose={() => setEnrolling(false)} />}
     </div>
   )
+}
+
+/** The course category that usually fits the programme applied for. Only a sort hint: every course stays on offer. */
+function categoryFor(programme: string) {
+  return programme.startsWith('ppl') || programme.startsWith('cpl') ? 'Licence' : 'Rating'
 }
 
 function possibleDuplicateNote(app: ApplicationDTO) {

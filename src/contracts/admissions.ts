@@ -75,6 +75,8 @@ export type ApplicationDTO = ApplicationSummaryDTO & {
   history: ApplicationEventDTO[]
   /** Status changes the server will accept now. A reopen (back to UNDER_REVIEW from a decision) needs a note. */
   allowedNext: ApplicationStatus[]
+  /** The student record of the account made from this application, for enrolling them in courses. */
+  studentId: Id | null
   /** Prefill for "Create student account", while the application is accepted and has no account. */
   accountSuggestion: { studentNo: string; cohort: string } | null
 }
