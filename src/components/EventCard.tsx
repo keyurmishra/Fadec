@@ -7,7 +7,8 @@ import { Badge, type Tone } from './ui'
 
 export const EVENT_TONE: Record<Event['type'], Tone> = { 'Open day': 'violet', Webinar: 'blue', 'Taster class': 'amber', 'Q&A': 'lime', Community: 'neutral' }
 
-export function EventCard({ ev, going, onRsvp, onCancel }: { ev: Event; going: boolean; onRsvp: () => void; onCancel: () => void }) {
+/** `going` means this browser saved a place: the academy holds the RSVP, so there is nothing to cancel from here. */
+export function EventCard({ ev, going, onRsvp }: { ev: Event; going: boolean; onRsvp: () => void }) {
   const full = ev.taken >= ev.seats
   const left = Math.max(0, ev.seats - ev.taken - (going ? 1 : 0))
   const d = parseDay(ev.date)
@@ -45,9 +46,7 @@ export function EventCard({ ev, going, onRsvp, onCancel }: { ev: Event; going: b
           )}
         </span>
         {going ? (
-          <Button variant="secondary" size="sm" onClick={onCancel} aria-label={`Cancel RSVP for ${ev.title}`}>
-            Cancel RSVP
-          </Button>
+          <span className="text-[13px] font-medium text-lime-ink">Place saved</span>
         ) : (
           <Button variant={full ? 'secondary' : 'primary'} size="sm" onClick={onRsvp} disabled={full} aria-label={full ? `${ev.title} is full` : `RSVP for ${ev.title}`}>
             {full ? 'Full' : 'RSVP'}

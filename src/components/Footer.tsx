@@ -50,7 +50,7 @@ export function Footer() {
               </Button>
             </div>
             <p className="text-[13px] text-lime-ink" role="status">
-              {state.kind === 'done' ? 'You’re on the list. We write once a month.' : ''}
+              {state.kind === 'done' ? 'Saved. We’ll email you once the newsletter starts.' : ''}
             </p>
           </form>
         </div>
