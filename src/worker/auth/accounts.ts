@@ -289,3 +289,35 @@ export function roleStatements(db: Db, userId: string, roles: AssignableRole[], 
     ),
   ]
 }
+
+const describeRoles = (roles: AssignableRole[]) => (roles.length ? roles.join(', ') : 'no roles')
+
+/**
+ * Creates an account with its roles, profiles and a set-up link, and writes
+ * the audit rows, all in one batch together with `extra` (statements a caller
+ * needs to commit with it, such as linking an application). Profile problems
+ * come back unwritten. The email must already be checked as free.
+ */
+export async function createAccount(
+  db: Db,
+  actorId: string,
+  input: { email: string; name: string; roles: AssignableRole[]; teacher?: TeacherProfileInputDTO; student?: StudentProfileInputDTO },
+  origin: string,
+  extra: (userId: string) => D1PreparedStatement[] = () => [],
+  now = Date.now(),
+): Promise<{ ok: false; problems: ProfileProblem[] } | { ok: true; account: AdminAccountDTO; link: PasswordLinkDTO }> {
+  const user = { id: newId('usr'), email: normaliseEmail(input.email), name: input.name }
+  const profiles = await profileStatements(db, user, input.roles, { teacher: input.teacher, student: input.student }, now)
+  if (profiles.problems.length) return { ok: false, problems: profiles.problems }
+  const link = await passwordLinkStatements(db, user.id, 'SET_UP', actorId, origin, now)
+  await db.batch([
+    db.prepare(`INSERT INTO users (id, email, name, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'ACTIVE', ?4, ?4)`).bind(user.id, user.email, user.name, iso(now)),
+    ...roleStatements(db, user.id, input.roles, actorId, now),
+    ...profiles.statements,
+    ...link.statements,
+    ...extra(user.id),
+    auditStatement(db, actorId, 'ACCOUNT_CREATED', user.id, `Roles: ${describeRoles(input.roles)}`, now),
+    auditStatement(db, actorId, 'PASSWORD_LINK_CREATED', user.id, 'Set-up link', now + 1),
+  ])
+  return { ok: true, account: (await accountById(db, user.id))!, link: link.link }
+}

@@ -13,7 +13,7 @@ export const SIGN_IN = '/signin'
 
 /** Where each workspace opens. */
 export const WORKSPACE_HOME: Record<WorkspaceRole, string> = {
-  ACADEMY_ADMIN: '/admin/accounts',
+  ACADEMY_ADMIN: '/admin/applications',
   TEACHER: '/teach/overview',
   STUDENT: '/learn/assignments',
 }

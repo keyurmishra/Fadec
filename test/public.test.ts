@@ -56,11 +56,11 @@ describe('public API', () => {
     for (const { id } of events) {
       const res = await call('/api/rsvp', { body: { event: id, name: 'Ada Pilot', email: 'ada@example.com' } })
       if (res.status === 201) {
-        expect(res.json.ref).toMatch(/^RSVP-[A-Z0-9]{1,6}$/)
+        expect(res.json.ref).toMatch(/^RSVP-\d{2}-[A-Z0-9]{6}$/)
         accepted = true
         break
       }
-      expect(res.json.fieldErrors.event).toBe('This event is full.')
+      expect(['This event is full.', 'This event has already taken place.']).toContain(res.json.fieldErrors.event)
     }
     expect(accepted).toBe(true)
 

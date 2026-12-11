@@ -7,7 +7,10 @@ import { RequireSession } from './account/session'
 import { SetPassword } from './account/SetPassword'
 import { SignIn } from './account/SignIn'
 import { AdminAccounts } from './admin/Accounts'
+import { AdminApplicationDetail } from './admin/ApplicationDetail'
+import { AdminApplications } from './admin/Applications'
 import { AdminShell } from './admin/AdminShell'
+import { AdminSignUps } from './admin/SignUps'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { ToastProvider } from './components/Toast'
@@ -123,8 +126,11 @@ function AppRoutes() {
               </RequireSession>
             }
           >
-            <Route index element={<Navigate to="/admin/accounts" replace />} />
+            <Route index element={<Navigate to="/admin/applications" replace />} />
+            <Route path="applications" element={<AdminApplications />} />
+            <Route path="applications/:id" element={<AdminApplicationDetail />} />
             <Route path="accounts" element={<AdminAccounts />} />
+            <Route path="sign-ups" element={<AdminSignUps />} />
           </Route>
           <Route path="subjects" element={<StudentSubjects />} />
           <Route path="subjects/:subjectId" element={<StudentSubjectDetail />} />
