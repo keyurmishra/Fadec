@@ -32,6 +32,7 @@ import {
   setLectureStatus,
   type LecturePatch,
 } from '../teacher/lectures'
+import { checkVideoLink } from '../teacher/video'
 import {
   addSyllabusLesson,
   addTopic,
@@ -80,6 +81,7 @@ import type { Env } from './env'
 import { readBody } from './http'
 import { saveRsvp, saveSubscriber, submitApplication } from './admissions'
 import { coursesForStudent, teacherRoster } from './enrolment'
+import { courseOutline, openLecture, setLectureComplete } from './student-lectures'
 
 // The Worker in front of the static site. Every form posts here and each route
 // validates its input with the same rules the browser uses. Accounts, sessions,
@@ -441,7 +443,8 @@ app.patch('/api/teacher/lectures/:lectureId', async (c) => {
   if (!teacher) return noSession()
   const db = c.env.DB
   const lectureId = c.req.param('lectureId')
-  if (!(await lectureDetail(db, teacher.teacherId, lectureId))) return lectureNotFound()
+  const current = await lectureDetail(db, teacher.teacherId, lectureId)
+  if (!current) return lectureNotFound()
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
 
@@ -466,6 +469,21 @@ app.patch('/api/teacher/lectures/:lectureId', async (c) => {
     const notes = typeof body.body === 'string' ? body.body : ''
     if (notes.length > 20000) return invalid({ body: 'Lecture notes are limited to 20,000 characters.' })
     patch.body = notes
+  }
+  if (body.videoUrl !== undefined) {
+    if (body.videoUrl !== null && typeof body.videoUrl !== 'string') return invalid({ videoUrl: 'Video links must be text.' })
+    const link = typeof body.videoUrl === 'string' ? body.videoUrl.trim() : ''
+    if (link) {
+      const checked = checkVideoLink(link)
+      if (!checked.ok) return invalid({ videoUrl: checked.error })
+      patch.videoUrl = checked.url
+    } else {
+      // A published video lecture keeps something to play: the publish rule still holds after an edit.
+      if (current.status === 'PUBLISHED' && current.kind === 'VIDEO' && current.mediaStatus !== 'READY') {
+        return invalid({ videoUrl: 'This lecture is published. Unpublish it before removing its video link.' })
+      }
+      patch.videoUrl = null
+    }
   }
   for (const field of ['availableFrom', 'availableUntil'] as const) {
     if (body[field] === undefined) continue
@@ -1334,6 +1352,40 @@ app.get('/api/student/courses', async (c) => {
   if (!student) return noStudentSession()
   c.header('cache-control', 'no-store')
   return c.json(await coursesForStudent(c.env.DB, student.id))
+})
+
+/*
+  Lectures (M5). The enrolment join lives in each query, so a course or lecture
+  the student cannot see (draft, not open yet, withdrawn, archived, someone
+  else's) answers the same 404 as one that does not exist.
+*/
+const studentCourseNotFound = () => apiError(404, 'That course could not be found.')
+const studentLectureNotFound = () => apiError(404, 'That lecture could not be found.')
+
+app.get('/api/student/courses/:courseId', async (c) => {
+  const student = await studentFrom(c)
+  if (!student) return noStudentSession()
+  c.header('cache-control', 'no-store')
+  const outline = await courseOutline(c.env.DB, student.id, c.req.param('courseId'))
+  return outline ? c.json(outline) : studentCourseNotFound()
+})
+
+app.get('/api/student/lectures/:lectureId', async (c) => {
+  const student = await studentFrom(c)
+  if (!student) return noStudentSession()
+  c.header('cache-control', 'no-store')
+  const lecture = await openLecture(c.env.DB, student.id, c.req.param('lectureId'))
+  return lecture ? c.json(lecture) : studentLectureNotFound()
+})
+
+app.post('/api/student/lectures/:lectureId/complete', async (c) => {
+  const student = await studentFrom(c)
+  if (!student) return noStudentSession()
+  const body = await readBody(c.req.raw)
+  if (!body) return badJson()
+  if (typeof body.completed !== 'boolean') return invalid({ completed: 'Say whether the lecture is complete.' })
+  const result = await setLectureComplete(c.env.DB, student.id, c.req.param('lectureId'), body.completed)
+  return result ? c.json(result) : studentLectureNotFound()
 })
 
 app.get('/api/student/me', async (c) => {

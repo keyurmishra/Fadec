@@ -12,8 +12,8 @@ import { PageHeader } from '../components/ui'
 
 /*
   /teach/students: who is enrolled on each of the teacher's courses, from D1.
-  Handed-in work is counted by the server against what is published. FADEC
-  does not record attendance or lecture progress yet, so those columns say
+  Handed-in work and lectures marked complete are counted by the server against
+  what is published. FADEC does not record attendance yet, so that column says
   so instead of showing a number. Enrolment itself is managed by the office.
 */
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; data: TeacherRosterDTO }
@@ -95,8 +95,8 @@ export function TeacherStudents() {
                 <Badge tone="amber">{course.status === 'ARCHIVED' ? 'Archived' : 'Not published'}</Badge>{' '}
               </>
             )}
-            {course.assignmentsSet} published assignment{course.assignmentsSet === 1 ? '' : 's'} and {course.quizzesSet} published quiz{course.quizzesSet === 1 ? '' : 'zes'} on this
-            course.
+            {course.assignmentsSet} published assignment{course.assignmentsSet === 1 ? '' : 's'} and {course.quizzesSet} published quiz{course.quizzesSet === 1 ? '' : 'zes'} and{' '}
+            {course.lecturesPublished} published lecture{course.lecturesPublished === 1 ? '' : 's'} on this course. Students mark lectures complete themselves.
           </p>
 
           {course.students.length === 0 ? (
@@ -114,7 +114,7 @@ export function TeacherStudents() {
                     <th className="py-2 pr-3 text-right font-semibold">Assignments handed in</th>
                     <th className="py-2 pr-3 text-right font-semibold">Quizzes taken</th>
                     <th className="py-2 pr-3 font-semibold">Attendance</th>
-                    <th className="py-2 font-semibold">Lectures</th>
+                    <th className="py-2 text-right font-semibold">Lectures completed</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -133,7 +133,9 @@ export function TeacherStudents() {
                         {s.quizzesAttempted} of {course.quizzesSet}
                       </td>
                       <td className="py-2.5 pr-3 text-muted">Not tracked yet</td>
-                      <td className="py-2.5 text-muted">Not tracked yet</td>
+                      <td className="figures py-2.5 text-right">
+                        {s.lecturesCompleted} of {course.lecturesPublished}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

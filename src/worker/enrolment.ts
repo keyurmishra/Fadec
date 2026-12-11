@@ -28,6 +28,7 @@ import type { FieldErrors } from '../shared/validation'
 import { assignmentsForStudent } from '../teacher/student-assignments'
 import { quizzesForStudent } from '../teacher/student-quizzes'
 import { query, queryOne, type Db } from '../teacher/sql'
+import { lectureCountsFor } from './student-lectures'
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -360,11 +361,12 @@ export const studentUserId = async (db: Db, studentId: string) =>
 /* ------------------------------ teacher roster --------------------------- */
 
 export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherRosterDTO> {
-  const courses = await query<{ id: string; title: string; status: CourseStatus; assignments_set: number; quizzes_set: number }>(
+  const courses = await query<{ id: string; title: string; status: CourseStatus; assignments_set: number; quizzes_set: number; lectures_published: number }>(
     db,
     `SELECT c.id, c.title, c.status,
             (SELECT COUNT(*) FROM assignments a WHERE a.course_id = c.id AND a.published_at IS NOT NULL) AS assignments_set,
-            (SELECT COUNT(*) FROM quizzes z WHERE z.course_id = c.id AND z.published_at IS NOT NULL) AS quizzes_set
+            (SELECT COUNT(*) FROM quizzes z WHERE z.course_id = c.id AND z.published_at IS NOT NULL) AS quizzes_set,
+            (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND l.status = 'PUBLISHED' AND l.chapter_id IS NOT NULL) AS lectures_published
        FROM courses c WHERE c.instructor_id = ?1 ORDER BY c.position, c.id`,
     teacherId,
   )
@@ -377,13 +379,16 @@ export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherR
     enrolled_at: string
     handed_in: number
     attempted: number
+    lectures_completed: number
   }>(
     db,
     `SELECT e.course_id, s.id AS student_id, s.student_no, s.name, s.cohort, e.enrolled_at,
             (SELECT COUNT(DISTINCT x.assignment_id) FROM assignment_submissions x JOIN assignments a ON a.id = x.assignment_id
               WHERE a.course_id = e.course_id AND a.published_at IS NOT NULL AND x.student_user_id = s.id AND x.status = 'SUBMITTED') AS handed_in,
             (SELECT COUNT(DISTINCT t.quiz_id) FROM quiz_attempts t JOIN quizzes z ON z.id = t.quiz_id
-              WHERE z.course_id = e.course_id AND z.published_at IS NOT NULL AND t.student_id = s.id AND t.status = 'SUBMITTED') AS attempted
+              WHERE z.course_id = e.course_id AND z.published_at IS NOT NULL AND t.student_id = s.id AND t.status = 'SUBMITTED') AS attempted,
+            (SELECT COUNT(*) FROM lecture_progress p JOIN lessons l ON l.id = p.lesson_id
+              WHERE l.course_id = e.course_id AND l.status = 'PUBLISHED' AND l.chapter_id IS NOT NULL AND p.student_id = s.id AND p.completed_at IS NOT NULL) AS lectures_completed
        FROM course_enrolments e JOIN courses c ON c.id = e.course_id JOIN students s ON s.id = e.student_id
       WHERE c.instructor_id = ?1 AND e.status = 'ACTIVE'
       ORDER BY s.name COLLATE NOCASE`,
@@ -396,6 +401,7 @@ export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherR
       status: c.status,
       assignmentsSet: c.assignments_set,
       quizzesSet: c.quizzes_set,
+      lecturesPublished: c.lectures_published,
       students: students
         .filter((s) => s.course_id === c.id)
         .map(
@@ -408,7 +414,7 @@ export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherR
             assignmentsHandedIn: s.handed_in,
             quizzesAttempted: s.attempted,
             attendancePercent: null,
-            lectureProgressPercent: null,
+            lecturesCompleted: s.lectures_completed,
           }),
         ),
     })),
@@ -437,7 +443,15 @@ export async function coursesForStudent(db: Db, studentId: string): Promise<Stud
   )
   const published = rows.filter((r) => r.status === 'PUBLISHED')
   // The same lists the Assignments and Quizzes pages show, so the counts can never disagree with them.
-  const [assignments, quizzes] = published.length ? await Promise.all([assignmentsForStudent(db, studentId), quizzesForStudent(db, studentId)]) : [[], []]
+  const [assignments, quizzes, lectures] = await Promise.all([
+    published.length ? assignmentsForStudent(db, studentId) : [],
+    published.length ? quizzesForStudent(db, studentId) : [],
+    lectureCountsFor(
+      db,
+      studentId,
+      published.map((r) => r.id),
+    ),
+  ])
   const items: StudentCourseDTO[] = published.map((r) => ({
     courseId: r.id,
     title: r.title,
@@ -448,6 +462,7 @@ export async function coursesForStudent(db: Db, studentId: string): Promise<Stud
     enrolledAt: r.enrolled_at,
     openAssignments: assignments.filter((a) => a.courseId === r.id && a.status === 'OPEN').length,
     openQuizzes: quizzes.filter((q) => q.courseId === r.id && q.status === 'OPEN').length,
+    lectures: lectures.get(r.id) ?? { completed: 0, total: 0 },
   }))
   return { items, preparingCount: rows.length - published.length }
 }
