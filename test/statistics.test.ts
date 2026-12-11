@@ -119,18 +119,18 @@ describe('course and lecture figures', () => {
     expect(ir.assignmentCount).toBe(courses.find((c) => c.id === 'crs-ir')!.assignmentCount + 1)
   })
 
-  it('reports no watch statistics, because no viewing is recorded', async () => {
+  it('reports opened and completed counts from the portal, never watch time', async () => {
     const cookie = await teacherCookie()
-    const lectures = (await call('/api/teacher/lectures', { cookie })).json.items as { id: string; status: string; mediaStatus: string; watchCompletionPercent: number | null }[]
+    const lectures = (await call('/api/teacher/lectures', { cookie })).json.items as { id: string; status: string; mediaStatus: string; completionPercent: number | null }[]
     expect(lectures.length).toBeGreaterThan(0)
-    for (const l of lectures) expect(l.watchCompletionPercent, l.id).toBeNull()
+    // Nobody has completed anything yet, so every lecture with enrolments reports 0, not a generated number.
+    for (const l of lectures) expect([0, null], l.id).toContain(l.completionPercent)
 
-    // Including a published lecture whose video is marked ready, which used to get hash-generated numbers.
     const live = lectures.find((l) => l.status === 'PUBLISHED' && l.mediaStatus === 'READY')
     expect(live).toBeDefined()
     const detail = await call(`/api/teacher/lectures/${live!.id}`, { cookie })
     expect(detail.status).toBe(200)
-    expect(detail.json.watch).toBeNull()
-    expect(detail.json.watchCompletionPercent).toBeNull()
+    expect(detail.json.progress).toEqual({ enrolled: expect.any(Number), opened: 0, completed: 0, completionPercent: 0 })
+    expect(detail.json).not.toHaveProperty('watch')
   })
 })

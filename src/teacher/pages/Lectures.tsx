@@ -35,13 +35,15 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'title', label: 'Title A–Z' },
 ]
 
-/** Why a watch column is empty, shown on hover. */
-const WATCH_NOT_TRACKED = 'Students cannot play lectures in the portal yet, so no viewing is recorded.'
+/** Why the completion column is empty, shown on hover. */
+const NOBODY_ENROLLED = 'Nobody is enrolled on this course, so there is nothing to count.'
 
-const MEDIA_META: Record<TeacherLectureSummaryDTO['mediaStatus'], { label: string; tone: Tone }> = {
-  READY: { label: 'Ready', tone: 'lime' },
-  PROCESSING: { label: 'Processing', tone: 'blue' },
-  NONE: { label: 'None', tone: 'neutral' },
+/** The video column: how the saved link plays, from the server. */
+function videoMeta(l: TeacherLectureSummaryDTO): { label: string; tone: Tone } | null {
+  if (l.kind === 'TEXT') return null
+  if (l.videoKind === 'EMBED') return { label: 'Plays in portal', tone: 'lime' }
+  if (l.videoKind === 'LINK') return { label: 'External link', tone: 'amber' }
+  return { label: 'No link', tone: 'neutral' }
 }
 
 const AVAILABILITY_META: Partial<Record<LectureAvailabilityStatus, { label: string; tone: Tone }>> = {
@@ -220,13 +222,13 @@ export function TeacherLectures() {
                 <th scope="col" className="px-3 py-3 font-medium">Status</th>
                 <th scope="col" className="px-3 py-3 font-medium">Video</th>
                 <th scope="col" className="px-3 py-3 text-right font-medium">Resources</th>
-                <th scope="col" className="w-[170px] px-3 py-3 font-medium">Watch completion</th>
+                <th scope="col" className="w-[170px] px-3 py-3 font-medium">Marked complete</th>
                 <th scope="col" className="px-5 py-3 text-right font-medium">Updated</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {visible.map((l) => {
-                const media = MEDIA_META[l.mediaStatus]
+                const video = videoMeta(l)
                 const availability = AVAILABILITY_META[l.availabilityStatus]
                 return (
                   <tr key={l.id} className="align-middle">
@@ -247,11 +249,11 @@ export function TeacherLectures() {
                       </span>
                     </td>
                     <td className="px-3 py-3.5">
-                      <Badge tone={media.tone}>{media.label}</Badge>
+                      {video ? <Badge tone={video.tone}>{video.label}</Badge> : <span className="text-faint">—</span>}
                     </td>
                     <td className="figures px-3 py-3.5 text-right text-muted">{l.resourceCount}</td>
                     <td className="px-3 py-3.5">
-                      {l.watchCompletionPercent === null ? <NotTracked reason={WATCH_NOT_TRACKED} /> : <ProgressBar value={l.watchCompletionPercent} />}
+                      {l.completionPercent === null ? <NotTracked label="No students" reason={NOBODY_ENROLLED} /> : <ProgressBar value={l.completionPercent} />}
                     </td>
                     <td className="figures px-5 py-3.5 text-right text-[12.5px] text-muted">{updatedLabel(l.updatedAt)}</td>
                   </tr>
@@ -264,7 +266,8 @@ export function TeacherLectures() {
 
       {state.status === 'ready' && (
         <p className="text-[12px] text-muted">
-          {visible.length} of {lectures.length} lectures shown. Watch completion is not recorded yet: students cannot play lectures in the portal.
+          {visible.length} of {lectures.length} lectures shown. "Marked complete" counts enrolled students who ticked the lecture off in the portal. Watch time is not
+          tracked.
         </p>
       )}
 

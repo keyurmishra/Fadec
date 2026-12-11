@@ -12,6 +12,7 @@
 */
 import type { CourseLevel, CourseStatus } from './catalog'
 import type { Id, IsoDateTime } from './common'
+import type { LectureProgressCountDTO } from './lectures'
 
 export const COURSE_LEVELS: CourseLevel[] = ['INTRODUCTORY', 'INTERMEDIATE', 'ADVANCED']
 
@@ -143,8 +144,8 @@ export type RosterStudentDTO = {
   quizzesAttempted: number
   /** Not recorded by FADEC yet. */
   attendancePercent: null
-  /** Not recorded by FADEC yet. */
-  lectureProgressPercent: null
+  /** Published lectures on this course the student has marked complete. */
+  lecturesCompleted: number
 }
 
 /** GET /api/teacher/roster: the caller's own courses only. */
@@ -156,6 +157,8 @@ export type TeacherRosterDTO = {
     /** Published assignments and quizzes, the denominators for the counts above. */
     assignmentsSet: number
     quizzesSet: number
+    /** Published lectures, the denominator for `lecturesCompleted`. */
+    lecturesPublished: number
     students: RosterStudentDTO[]
   }>
 }
@@ -172,6 +175,8 @@ export type StudentCourseDTO = {
   enrolledAt: IsoDateTime
   openAssignments: number
   openQuizzes: number
+  /** Completed of published lectures, counted by the server. */
+  lectures: LectureProgressCountDTO
 }
 
 /** GET /api/student/courses: published courses the student is actively enrolled in. */

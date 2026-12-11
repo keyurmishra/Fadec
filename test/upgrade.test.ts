@@ -19,7 +19,11 @@ describe('upgrading an M1 database', () => {
     expect(await db.prepare(`SELECT id, user_id FROM teachers`).all()).toMatchObject({ results: [{ id: 'TCH-1', user_id: null }] })
     expect(await db.prepare(`SELECT id, student_no, user_id FROM students`).all()).toMatchObject({ results: [{ id: 's-1', student_no: 'PPL-26-99999', user_id: null }] })
     expect((await db.prepare(`SELECT COUNT(*) AS n FROM applications`).first<{ n: number }>())!.n).toBe(0)
+    // 0005 adds an empty video link column and the progress table.
+    const lessonColumns = await db.prepare(`SELECT name FROM pragma_table_info('lessons')`).all<{ name: string }>()
+    expect(lessonColumns.results.map((c) => c.name)).toContain('video_url')
+    expect((await db.prepare(`SELECT COUNT(*) AS n FROM lecture_progress`).first<{ n: number }>())!.n).toBe(0)
     const applied = await db.prepare(`SELECT name FROM d1_migrations ORDER BY id`).all<{ name: string }>()
-    expect(applied.results.map((r) => r.name)).toEqual(['0001_baseline.sql', '0002_accounts.sql', '0003_admissions.sql', '0004_enrolment.sql'])
+    expect(applied.results.map((r) => r.name)).toEqual(['0001_baseline.sql', '0002_accounts.sql', '0003_admissions.sql', '0004_enrolment.sql', '0005_lecture_progress.sql'])
   })
 })
