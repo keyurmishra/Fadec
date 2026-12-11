@@ -3,13 +3,15 @@
 
   Wrangler's platform proxy (Miniflare underneath) provides the D1 binding, so
   the SQL the routes issue is executed by the same engine the deployed Worker
-  uses. Each test file gets its own
-  database; `ensureDatabase` creates and seeds it on the first /api request.
+  uses. Each test file gets its own database, built from the files in
+  migrations/ before the first request; the Worker then seeds the demo data on
+  the first /api request, as it does locally and on staging.
 */
 import { getPlatformProxy } from 'wrangler'
 import { afterAll } from 'vitest'
 
 import app from '../src/worker/index'
+import { applyMigrations } from './migrations'
 
 export const SESSION_SECRET = 'test-only-session-secret'
 export const TEACHER_SECRET = 'test-only-teacher-session-secret'
@@ -21,21 +23,28 @@ afterAll(() => proxy.dispose())
 
 const assets = { fetch: async () => new Response('asset', { status: 200 }) } as unknown as Fetcher
 
-let env: { ASSETS: Fetcher; DB: D1Database; STUDENT_SESSION_SECRET?: string; TEACHER_SESSION_SECRET?: string } | null = null
+let env: { ASSETS: Fetcher; DB: D1Database; STUDENT_SESSION_SECRET?: string; TEACHER_SESSION_SECRET?: string; SEED_DEMO?: string } | null = null
 
 async function getEnv() {
-  if (!env) env = { ASSETS: assets, DB: proxy.env.DB, STUDENT_SESSION_SECRET: SESSION_SECRET, TEACHER_SESSION_SECRET: TEACHER_SECRET }
+  if (!env) {
+    await applyMigrations(proxy.env.DB)
+    env = { ASSETS: assets, DB: proxy.env.DB, STUDENT_SESSION_SECRET: SESSION_SECRET, TEACHER_SESSION_SECRET: TEACHER_SECRET, SEED_DEMO: 'true' }
+  }
   return env
 }
 
-type CallOptions = { method?: string; body?: unknown; rawBody?: string; cookie?: string; secret?: string | null; teacherSecret?: string | null; contentType?: string; db?: D1Database }
+/** The test file's own in-memory D1 database, for tests that build or inspect one directly. */
+export const testDb = () => proxy.env.DB
+
+type CallOptions = { method?: string; body?: unknown; rawBody?: string; cookie?: string; secret?: string | null; teacherSecret?: string | null; contentType?: string; db?: D1Database; seedDemo?: string | null }
 
 /** Sends one request through the app and returns the status, headers and parsed JSON. */
-export async function call(path: string, { method, body, rawBody, cookie, secret, teacherSecret, contentType, db }: CallOptions = {}) {
+export async function call(path: string, { method, body, rawBody, cookie, secret, teacherSecret, contentType, db, seedDemo }: CallOptions = {}) {
   const base = await getEnv()
   let bindings = secret === undefined ? base : { ...base, STUDENT_SESSION_SECRET: secret ?? undefined }
   if (teacherSecret !== undefined) bindings = { ...bindings, TEACHER_SESSION_SECRET: teacherSecret ?? undefined }
   if (db) bindings = { ...bindings, DB: db }
+  if (seedDemo !== undefined) bindings = { ...bindings, SEED_DEMO: seedDemo ?? undefined }
   const headers = new Headers()
   if (cookie) headers.set('cookie', cookie)
   let payload: string | undefined

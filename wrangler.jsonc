@@ -15,15 +15,51 @@
   // .dev.vars.example), and production sets each with `wrangler secret put`.
   // Deploying without one fails closed: that portal refuses to sign anyone in
   // rather than guess a key.
-  // Teaching data lives in D1. `database_id` is a local placeholder: run
-  // `wrangler d1 create fadec-teacher` and paste the real id before deploying,
-  // or provision the binding through Sites. Local development uses the state
-  // under .wrangler/ and never touches the remote database.
+  // Three environments, each with its own D1 database and its own choice about
+  // demo data. The top level is local development (`bun run dev`, the tests and
+  // `--local` commands), and it never touches a remote database.
+  //   local       fadec-local       SEED_DEMO "true"
+  //   staging     fadec-staging     SEED_DEMO "true"   (--env staging)
+  //   production  fadec-production  SEED_DEMO "false"  (--env production)
+  // Vars and bindings are not inherited by an environment, so each one lists
+  // its own. The schema comes only from migrations/ (`bun run db:migrate:*`).
+  //
+  // The staging and production `database_id` values are placeholders (all
+  // zeros, ending 1 and 2). Create each database with
+  // `wrangler d1 create fadec-staging` / `wrangler d1 create fadec-production`
+  // and paste the real ids before migrating or deploying either environment.
+  // The local `database_id` is only the name of the file under .wrangler/.
+  "vars": { "SEED_DEMO": "true" },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "fadec-teacher",
-      "database_id": "8f3f9b1e-6a2c-4a8e-9c2a-5c1f7d4b2e11"
+      "database_name": "fadec-local",
+      "database_id": "8f3f9b1e-6a2c-4a8e-9c2a-5c1f7d4b2e11",
+      "migrations_dir": "migrations"
     }
-  ]
+  ],
+  "env": {
+    "staging": {
+      "vars": { "SEED_DEMO": "true" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fadec-staging",
+          "database_id": "00000000-0000-0000-0000-000000000001",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "vars": { "SEED_DEMO": "false" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fadec-production",
+          "database_id": "00000000-0000-0000-0000-000000000002",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
 }
