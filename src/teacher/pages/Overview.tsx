@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Button } from '../../components/Button'
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui'
 import type { TeacherDashboardDTO } from '../../contracts/teaching'
-import { useStore } from '../../lib/store'
+import { useTeacherIdentity } from '../components/TeacherShell'
 import { teacherApi } from '../../lib/teacher-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { KpiCard, Panel } from '../components/ui'
@@ -42,7 +42,7 @@ function dueLabel(iso: string) {
 
 export function TeacherOverview() {
   useDocumentTitle('Teaching studio')
-  const { session } = useStore()
+  const teacher = useTeacherIdentity()
   const [reload, setReload] = useState(0)
   const [state, setState] = useState<Load>({ status: 'loading' })
 
@@ -58,7 +58,7 @@ export function TeacherOverview() {
     }
   }, [reload])
 
-  const fullName = session?.role === 'TEACHER' ? session.name : 'Teacher'
+  const fullName = teacher.name
   const firstName = fullName.replace(/^(Capt|Dr|Prof)\.?\s+/i, '').split(' ')[0]
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'

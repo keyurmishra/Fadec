@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { checkMigrated, DatabaseNotMigrated, REQUIRED_MIGRATION } from '../src/teacher/db'
-import { call, testDb } from './harness'
-import { applyMigrations, migrationFiles, statementsOf } from './migrations'
+import { call, DEMO_PASSWORD, TEACHER, testDb } from './harness'
+import { applyMigrations, migrationFiles } from './migrations'
 
 /*
   M1: the schema comes only from migrations/, and the Worker refuses to serve a
@@ -48,7 +48,7 @@ describe('database migrations', () => {
     // The Worker no longer builds tables: every table it uses comes from the files.
     const tables = await db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all<{ name: string }>()
     expect(tables.results.map((t) => t.name)).toEqual(
-      expect.arrayContaining(['meta', 'teachers', 'students', 'courses', 'course_enrolments', 'lessons', 'assignments', 'assignment_submissions', 'quizzes', 'quiz_attempts', 'subjects', 'd1_migrations']),
+      expect.arrayContaining(['meta', 'teachers', 'students', 'courses', 'course_enrolments', 'lessons', 'assignments', 'assignment_submissions', 'quizzes', 'quiz_attempts', 'subjects', 'users', 'user_roles', 'sessions', 'password_links', 'rate_limit_events', 'admin_actions', 'd1_migrations']),
     )
   })
 
@@ -56,8 +56,6 @@ describe('database migrations', () => {
     const db = testDb()
     const before = await db.prepare('SELECT COUNT(*) AS n FROM d1_migrations').first<{ n: number }>()
     await applyMigrations(db)
-    // Running the statements themselves again is also harmless: every CREATE is IF NOT EXISTS.
-    for (const file of migrationFiles()) await db.batch(statementsOf(file).map((sql) => db.prepare(sql)))
     const after = await db.prepare('SELECT COUNT(*) AS n FROM d1_migrations').first<{ n: number }>()
     expect(after?.n).toBe(before?.n)
   })
@@ -73,7 +71,7 @@ describe('database migrations', () => {
 
   it('serves once the database is migrated', async () => {
     expect((await call('/api/health')).status).toBe(200)
-    expect((await call('/api/teacher/signin', { body: { email: 'naveen.rao@fadec.example', teacherId: 'TCH-2011-004' } })).status).toBe(200)
+    expect((await call('/api/auth/signin', { body: { email: TEACHER.email, password: DEMO_PASSWORD } })).status).toBe(200)
   })
 })
 

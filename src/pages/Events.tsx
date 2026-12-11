@@ -120,11 +120,11 @@ export function Events() {
 }
 
 function RsvpModal({ ev, onClose }: { ev: Event | null; onClose: () => void }) {
-  const { addRsvp, rsvps, student } = useStore()
+  const { addRsvp, rsvps } = useStore()
   const toast = useToast()
   const last = rsvps[rsvps.length - 1]
   const [name, setName] = useState(last?.name ?? '')
-  const [email, setEmail] = useState(last?.email ?? student?.email ?? '')
+  const [email, setEmail] = useState(last?.email ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const [loading, setLoading] = useState(false)

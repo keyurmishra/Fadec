@@ -13,7 +13,8 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:staging": "wrangler d1 migrations apply DB --env staging --remote",
     "db:migrate:production": "wrangler d1 migrations apply DB --env production --remote",
-    "db:reset:local": "bun scripts/db-reset-local.ts"
+    "db:reset:local": "bun scripts/db-reset-local.ts",
+    "admin:create": "bun scripts/admin-create.ts"
   },
   "dependencies": {
     "hono": "^4.13.0",

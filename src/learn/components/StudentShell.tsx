@@ -1,6 +1,6 @@
 import { LogOut } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Navigate, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router'
 
 import { Button } from '../../components/Button'
 import { Logo } from '../../components/Logo'
@@ -8,6 +8,7 @@ import { Skeleton } from '../../components/ui'
 import { useToast } from '../../components/Toast'
 import type { StudentIdentityDTO } from '../../contracts/learning'
 import { cx } from '../../lib/cx'
+import { signOut } from '../../lib/auth-api'
 import { STUDENT_SIGN_IN, studentApi } from '../../lib/student-api'
 
 /*
@@ -76,12 +77,12 @@ export function StudentShell() {
             <span className="hidden text-[11px] font-semibold tracking-[0.16em] text-muted uppercase sm:inline">Student portal</span>
           </div>
           <div className="flex items-center gap-3">
-            <span className="hidden text-right text-[12.5px] leading-tight md:block">
+            <Link to="/account" className="hidden text-right text-[12.5px] leading-tight hover:underline md:block">
               <span className="block font-medium text-fg">{student.name}</span>
               <span className="figures text-muted">
                 {student.studentNo} · {student.cohort}
               </span>
-            </span>
+            </Link>
             <SignOut />
           </div>
         </div>
@@ -125,7 +126,7 @@ function SignOut() {
 
   async function leave() {
     setLeaving(true)
-    await studentApi.post('/api/student/signout', {})
+    await signOut()
     setLeaving(false)
     toast('Signed out of the student portal')
     navigate(STUDENT_SIGN_IN, { replace: true })

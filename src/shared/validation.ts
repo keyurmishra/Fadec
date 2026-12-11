@@ -9,26 +9,18 @@ export type FieldErrors = Record<string, string>
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
+export const isEmail = (v: unknown) => EMAIL.test(str(v)) && str(v).length <= 254
+
+/** Sign-in: an email and a non-empty password. Whether they match is the server's answer alone. */
+export function validateLogin(b: Record<string, unknown>): FieldErrors {
+  const e: FieldErrors = {}
+  if (!isEmail(b.email)) e.email = 'Enter your email address.'
+  if (typeof b.password !== 'string' || b.password.length === 0) e.password = 'Enter your password.'
+  return e
+}
+
 export function validateEmailOnly(b: Record<string, unknown>): FieldErrors {
   return EMAIL.test(str(b.email)) ? {} : { email: 'Enter a valid email address.' }
-}
-
-export function validateSignIn(b: Record<string, unknown>): FieldErrors {
-  const e: FieldErrors = {}
-  if (!EMAIL.test(str(b.email))) e.email = 'Enter a valid email address.'
-  if (!/^[A-Z]{2,3}-\d{2}-\d{5}$/i.test(str(b.studentId))) e.studentId = 'Student IDs look like CPL-24-01873.'
-  return e
-}
-
-/**
- * Teacher studio sign-in. Teacher IDs are issued by the operator, never chosen
- * by the teacher, so the shape is fixed: TCH-YYYY-NNN.
- */
-export function validateTeacherSignIn(b: Record<string, unknown>): FieldErrors {
-  const e: FieldErrors = {}
-  if (!EMAIL.test(str(b.email))) e.email = 'Enter your work email address.'
-  if (!/^TCH-\d{4}-\d{3}$/i.test(str(b.teacherId))) e.teacherId = 'Teacher IDs look like TCH-2011-004.'
-  return e
 }
 
 export function validateRsvp(b: Record<string, unknown>): FieldErrors {
