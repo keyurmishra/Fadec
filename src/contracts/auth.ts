@@ -166,6 +166,8 @@ export type AdminActionKind =
   | 'STUDENTS_ENROLLED'
   | 'STUDENT_WITHDRAWN'
   | 'ATTENDANCE_CORRECTED'
+  | 'ANNOUNCEMENT_PUBLISHED'
+  | 'ANNOUNCEMENT_WITHDRAWN'
 
 /** One row of the admin audit log. */
 export type AdminActionDTO = {

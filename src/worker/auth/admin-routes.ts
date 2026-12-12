@@ -32,6 +32,7 @@ import {
 import { admissionsAdmin } from '../admissions-routes'
 import { enrolmentAdmin } from '../enrolment-routes'
 import { attendanceAdmin } from '../attendance-routes'
+import { announcementAdmin } from '../announcement-routes'
 import { adminFrom, callerFrom, type Caller } from './identity'
 import { revokeAllStatement } from './sessions'
 
@@ -70,6 +71,8 @@ admin.route('/', admissionsAdmin)
 admin.route('/', enrolmentAdmin)
 // Attendance registers and progress figures, likewise.
 admin.route('/', attendanceAdmin)
+// Announcements and academy notices, likewise.
+admin.route('/', announcementAdmin)
 
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')
