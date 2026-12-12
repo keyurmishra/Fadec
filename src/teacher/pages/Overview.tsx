@@ -173,13 +173,14 @@ function Ready({ data }: { data: TeacherDashboardDTO }) {
                   <li key={c.id}>
                     <Link to="/teach/live" className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-surface-2">
                       <span className="flex w-12 shrink-0 flex-col items-center border-r border-line pr-3">
-                        <span className="text-[10.5px] font-semibold tracking-[0.1em] text-muted uppercase">{dayLabel(c.startsAt).split(' ')[0]}</span>
-                        <span className="figures text-[19px] leading-tight">{new Date(c.startsAt).getUTCDate()}</span>
+                        <span className="text-[10.5px] font-semibold tracking-[0.1em] text-muted uppercase">{new Date(c.startsAt).toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+                        <span className="figures text-[19px] leading-tight">{new Date(c.startsAt).getDate()}</span>
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="truncate text-[14px] font-medium">{c.title}</span>
                         <span className="truncate text-[12.5px] text-muted">
-                          {c.courseTitle} · {timeLabel(c.startsAt)} GMT · {c.durationMinutes} min
+                          {c.courseTitle} · {new Date(c.startsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} ·{' '}
+                          {Math.round((Date.parse(c.endsAt) - Date.parse(c.startsAt)) / 60000)} min
                         </span>
                       </span>
                       <ArrowRight className="size-4 shrink-0 text-faint" aria-hidden />
@@ -189,12 +190,12 @@ function Ready({ data }: { data: TeacherDashboardDTO }) {
               </ul>
             ) : (
               <EmptyState
-                title="Live classes are not built yet"
-                body="Scheduling, the class calendar and attendance arrive in Phase 5. Nothing is listed here until a real session exists."
+                title="No classes in the next two weeks"
+                body="Schedule a session on one of your courses and it appears here."
                 className="border-0"
                 action={
                   <Button to="/teach/live" size="sm" variant="secondary">
-                    What is planned
+                    Schedule a class
                   </Button>
                 }
               />

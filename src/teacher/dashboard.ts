@@ -7,7 +7,7 @@
 
   - atRiskStudents is null. "At risk" needs progress, attendance and quiz
     history that are not recorded yet, so no rule could be applied honestly.
-  - upcomingClasses is empty. Live classes are not built (Phase 5).
+  - upcomingClasses lists the next scheduled sessions from class_sessions (M6).
 
   This replaces the sample roster, timetable and activity feed that used to be
   hard-coded here, whose names did not even match the seeded students.
@@ -18,6 +18,7 @@ import { coursesForTeacher } from './courses'
 import { courseCountsMany } from './curriculum'
 import type { TeacherIdentityDTO } from '../contracts/teaching'
 import { query, queryOne, type Db } from './sql'
+import { teacherSessions } from '../worker/attendance'
 
 /** How many feed rows the overview shows. */
 const ACTIVITY_LIMIT = 8
@@ -105,6 +106,10 @@ export async function dashboardForTeacher(db: Db, teacher: TeacherIdentityDTO): 
     ),
     activityFor(db, teacherId),
   ])
+  const now = Date.now()
+  const upcoming = (await teacherSessions(db, teacherId, new Date(now).toISOString(), new Date(now + 14 * 864e5).toISOString()))
+    .filter((s) => s.status === 'SCHEDULED')
+    .slice(0, 5)
 
   return {
     teacher,
@@ -119,7 +124,7 @@ export async function dashboardForTeacher(db: Db, teacher: TeacherIdentityDTO): 
       lateSubmissions: assessment.latePending,
       atRiskStudents: null,
     },
-    upcomingClasses: [],
+    upcomingClasses: upcoming,
     upcomingDeadlines: assessment.upcomingDeadlines,
     recentSubmissions: assessment.recentSubmissions,
     activity,
