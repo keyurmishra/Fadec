@@ -12,6 +12,9 @@ import type { AdminCourseDetailDTO, AdminCourseListDTO, CourseEnrolmentDTO, Enro
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { CourseForm } from './Courses'
+import { ProgressCharts } from '../components/ProgressCharts'
+import type { AdminCourseAttendanceDTO } from '../contracts/attendance'
+import { SESSION_KIND_LABEL, registerBadge, dayHeading, timeRange } from '../lib/attendance-meta'
 import { COURSE_STATUS_LABEL, COURSE_STATUS_TONE, LEVEL_LABEL } from './labels'
 
 /*
@@ -207,6 +210,8 @@ export function AdminCourseDetail() {
           </Card>
         </div>
       </div>
+
+      <CourseAttendance courseId={course.id} />
 
       {editing && (
         <CourseForm
@@ -421,5 +426,98 @@ function EnrolPanel({ course, onEnrolled }: { course: AdminCourseDetailDTO; onEn
       </div>
       {error && <FormError>{error}</FormError>}
     </Card>
+  )
+}
+
+/** Attendance and monthly progress on this course, with every register a click away for correction. */
+function CourseAttendance({ courseId }: { courseId: string }) {
+  const [data, setData] = useState<AdminCourseAttendanceDTO | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    authApi.get<AdminCourseAttendanceDTO>(`/api/admin/courses/${encodeURIComponent(courseId)}/attendance`).then((res) => {
+      if (cancelled) return
+      if (res.ok) setData(res.data)
+      else setError(res.error)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [courseId])
+
+  return (
+    <section className="flex flex-col gap-5 border-t border-line pt-8" aria-labelledby="attendance-heading">
+      <div className="flex flex-col gap-1">
+        <h2 id="attendance-heading" className="font-display text-[26px] leading-tight">
+          Attendance and progress
+        </h2>
+        <p className="text-[13.5px] text-muted">Counted from saved registers, published marks, released quiz results and completed lectures. Late counts as attended; excused absences are left out.</p>
+      </div>
+      {error && (
+        <p role="alert" className="text-[14px] text-danger">
+          {error}
+        </p>
+      )}
+      {!data && !error && <Skeleton className="h-72" />}
+      {data && (
+        <>
+          <ProgressCharts performance={data.performance} />
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Card className="flex flex-col">
+              <h3 className="border-b border-line px-5 py-3 text-[13.5px] font-medium">Students</h3>
+              {data.students.length === 0 ? (
+                <p className="px-5 py-4 text-[13px] text-muted">Nobody is enrolled.</p>
+              ) : (
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-line text-[11px] tracking-[0.1em] text-muted uppercase">
+                      <th className="px-5 py-2 font-semibold">Student</th>
+                      <th className="px-3 py-2 text-right font-semibold">P / L / A / E</th>
+                      <th className="px-5 py-2 text-right font-semibold">Attendance</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.students.map((s) => (
+                      <tr key={s.studentId} className="border-b border-line last:border-0">
+                        <td className="px-5 py-2">{s.name}</td>
+                        <td className="figures px-3 py-2 text-right text-muted">
+                          {s.present} / {s.late} / {s.absent} / {s.excused}
+                        </td>
+                        <td className="figures px-5 py-2 text-right">{s.percent === null ? <span className="text-faint">No registers</span> : `${s.percent}%`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Card>
+            <Card className="flex flex-col">
+              <h3 className="border-b border-line px-5 py-3 text-[13.5px] font-medium">Sessions</h3>
+              {data.sessions.length === 0 ? (
+                <p className="px-5 py-4 text-[13px] text-muted">The instructor has not scheduled any sessions.</p>
+              ) : (
+                <ul className="flex max-h-[460px] flex-col divide-y divide-line overflow-y-auto text-[13px]">
+                  {data.sessions.map((s) => {
+                    const b = registerBadge(s)
+                    return (
+                      <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
+                        <span className="flex min-w-[200px] flex-1 flex-col">
+                          <Link to={`/admin/sessions/${s.id}?course=${encodeURIComponent(courseId)}`} className="font-medium underline decoration-transparent underline-offset-4 hover:decoration-amber">
+                            {s.title}
+                          </Link>
+                          <span className="text-[12px] text-muted">
+                            {dayHeading(s.startsAt)}, {timeRange(s)} · {SESSION_KIND_LABEL[s.kind]}
+                          </span>
+                        </span>
+                        <Badge tone={b.tone}>{b.label}</Badge>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Card>
+          </div>
+        </>
+      )}
+    </section>
   )
 }

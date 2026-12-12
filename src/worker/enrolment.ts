@@ -29,6 +29,7 @@ import { assignmentsForStudent } from '../teacher/student-assignments'
 import { quizzesForStudent } from '../teacher/student-quizzes'
 import { query, queryOne, type Db } from '../teacher/sql'
 import { lectureCountsFor } from './student-lectures'
+import { rosterAttendance } from './attendance'
 
 const iso = (ms: number) => new Date(ms).toISOString()
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
@@ -394,6 +395,10 @@ export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherR
       ORDER BY s.name COLLATE NOCASE`,
     teacherId,
   )
+  const attendance = await rosterAttendance(
+    db,
+    courses.map((c) => c.id),
+  )
   return {
     courses: courses.map((c) => ({
       courseId: c.id,
@@ -413,7 +418,7 @@ export async function teacherRoster(db: Db, teacherId: string): Promise<TeacherR
             enrolledAt: s.enrolled_at,
             assignmentsHandedIn: s.handed_in,
             quizzesAttempted: s.attempted,
-            attendancePercent: null,
+            attendancePercent: attendance.get(`${s.course_id}|${s.student_id}`) ?? null,
             lecturesCompleted: s.lectures_completed,
           }),
         ),
