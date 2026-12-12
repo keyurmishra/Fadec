@@ -11,7 +11,6 @@
   Published lectures outside their availability window are listed with their
   dates, but their notes, video and links are only served while they are open.
 */
-import type { LectureResourceDTO } from '../contracts/teaching'
 import type {
   LectureCompleteResultDTO,
   LectureProgressCountDTO,
@@ -175,7 +174,7 @@ export async function openLecture(db: Db, studentId: string, lectureId: string):
       studentId,
       lectureId,
     ),
-    resourcesFor(db, lectureId),
+    resourcesFor(db, lectureId, '/api/student/files'),
     outlineRows(db, studentId, row.course_id),
   ])
 
@@ -197,8 +196,7 @@ export async function openLecture(db: Db, studentId: string, lectureId: string):
     estimatedMinutes: row.estimated_minutes,
     notes,
     video: videoFor(row.video_url),
-    // Hosted files have no download route until media storage exists, so only links are sent.
-    resources: resources.filter((r): r is LectureResourceDTO & { externalUrl: string } => !!r.externalUrl),
+    resources,
     availableUntil: row.available_until,
     firstOpenedAt: progress?.first_opened_at ?? now,
     completedAt: progress?.completed_at ?? null,

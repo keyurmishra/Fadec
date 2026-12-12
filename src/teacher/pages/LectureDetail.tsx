@@ -11,6 +11,8 @@ import type { LectureProgressStatsDTO, LectureVideoDTO } from '../../contracts/l
 import type { LectureResourceDTO, TeacherLectureDetailDTO } from '../../contracts/teaching'
 import { cx } from '../../lib/cx'
 import { teacherApi } from '../../lib/teacher-api'
+import { formatBytes, uploadFile } from '../../lib/upload'
+import { FileIcon, UPLOAD_HINT, UploadButton } from '../../components/Files'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { PageHeader, Panel, ProgressBar } from '../components/ui'
 
@@ -85,6 +87,8 @@ export function TeacherLectureDetail() {
   const [resUrl, setResUrl] = useState('')
   const [resError, setResError] = useState('')
   const [pendingResource, setPendingResource] = useState<LectureResourceDTO | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
 
   const titleOf = (load: Load) => (load.status === 'ready' ? load.data.title : 'Lecture')
   useDocumentTitle(`${titleOf(state)} · Teaching studio`)
@@ -225,6 +229,16 @@ export function TeacherLectureDetail() {
     if (!data) return
     setResourceOpen(false)
     toast('Resource added')
+  }
+
+  async function uploadResource(file: File) {
+    setUploadError('')
+    setUploading(true)
+    const res = await uploadFile<TeacherLectureDetailDTO>(`${base}/files`, file)
+    setUploading(false)
+    if (!res.ok) return setUploadError(res.fieldErrors?.file ?? res.error)
+    setState({ status: 'ready', data: res.data })
+    toast(`${file.name} uploaded`)
   }
 
   async function removeResource() {
@@ -387,31 +401,38 @@ export function TeacherLectureDetail() {
             title="Resources"
             description="Files and links students open alongside this lecture."
             action={
-              <Button size="sm" variant="secondary" icon={<Plus className="size-3.5" aria-hidden />} onClick={openResource}>
-                Add resource
-              </Button>
+              <span className="flex gap-2">
+                <UploadButton onFile={uploadResource} busy={uploading} />
+                <Button size="sm" variant="ghost" icon={<Plus className="size-3.5" aria-hidden />} onClick={openResource}>
+                  Add a link
+                </Button>
+              </span>
             }
           >
+            {uploadError && (
+              <p role="alert" className="border-b border-line bg-danger-soft px-5 py-2.5 text-[13px] text-danger">
+                {uploadError}
+              </p>
+            )}
             {lecture.resources.length === 0 ? (
               <EmptyState
                 className="border-0"
                 title="No resources yet"
-                body="Add a reading link or reference for this lecture. Hosted files arrive with the media pipeline."
-                action={
-                  <Button size="sm" variant="secondary" onClick={openResource}>
-                    Add a link
-                  </Button>
-                }
+                body={`Upload a handout, slides or charts, or add a reading link. ${UPLOAD_HINT}`}
               />
             ) : (
               <ul className="flex flex-col divide-y divide-line">
                 {lecture.resources.map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                     <span className="flex size-8 shrink-0 items-center justify-center border border-line bg-surface-2 text-muted" aria-hidden>
-                      <Link2 className="size-4" />
+                      {r.file ? <FileIcon kind={r.file.kind} /> : <Link2 className="size-4" />}
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      {r.externalUrl ? (
+                      {r.file ? (
+                        <a href={r.file.downloadUrl} download className="truncate text-[13.5px] font-medium underline decoration-transparent underline-offset-4 hover:decoration-amber">
+                          {r.title}
+                        </a>
+                      ) : r.externalUrl ? (
                         <a
                           href={r.externalUrl}
                           target="_blank"
@@ -424,9 +445,9 @@ export function TeacherLectureDetail() {
                         <span className="truncate text-[13.5px] font-medium">{r.title}</span>
                       )}
                       <span className="truncate text-[11.5px] text-muted">
-                        {r.kind}
+                        {r.file ? `${r.file.name} · ${formatBytes(r.file.sizeBytes)}` : r.kind}
                         {r.externalUrl ? ` · ${new URL(r.externalUrl).host}` : ''}
-                        {sizeLabel(r.sizeBytes) ? ` · ${sizeLabel(r.sizeBytes)}` : ''}
+                        {!r.file && sizeLabel(r.sizeBytes) ? ` · ${sizeLabel(r.sizeBytes)}` : ''}
                       </span>
                     </span>
                     <button
@@ -587,7 +608,7 @@ export function TeacherLectureDetail() {
       >
         <div className="flex flex-col gap-4">
           <p className="text-[13px] leading-relaxed text-muted">
-            Links work today. Hosted PDFs and slides need the media upload endpoint, so this form takes a URL.
+            A link to a reading or reference elsewhere. To give students a file, use Upload a file instead.
           </p>
           <Input label="Title" value={resTitle} autoFocus error={resError.startsWith('Enter a title') ? resError : undefined} onChange={(e) => setResTitle(e.target.value)} />
           <Select label="Kind" value={resKind} onChange={(e) => setResKind(e.target.value as LectureResourceDTO['kind'])}>
@@ -623,7 +644,7 @@ export function TeacherLectureDetail() {
           </>
         }
       >
-        <p className="text-[14px] text-muted">Students lose this download. This cannot be undone.</p>
+        <p className="text-[14px] text-muted">Students lose it straight away. This cannot be undone{pendingResource?.file ? "; the file itself is kept until the office clears removed files" : ""}.</p>
       </Modal>
     </section>
   )

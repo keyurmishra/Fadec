@@ -8,4 +8,10 @@ export type Env = {
    * "false" for production. Missing means off.
    */
   SEED_DEMO?: string
+  /**
+   * The R2 bucket for uploaded files. Simulated locally. Optional so an
+   * environment without a bucket fails closed (503 on file routes) instead
+   * of failing to start.
+   */
+  FILES?: R2Bucket
 }

@@ -22,6 +22,8 @@ import type {
   TeacherLectureSummaryDTO,
   TeacherLectureValidationDTO,
 } from '../contracts/teaching'
+import type { StoredFileKind } from '../contracts/files'
+import { fileDTO, removeStatement } from '../worker/files'
 import { setLessonStatus } from './curriculum'
 import { execute, newId, nowIso, query, queryOne, type Db } from './sql'
 import { videoFor } from './video'
@@ -72,18 +74,40 @@ const SELECT_LECTURE = `
   JOIN courses c ON c.id = l.course_id
   LEFT JOIN curriculum_chapters ch ON ch.id = l.chapter_id`
 
-type ResourceRow = {
+/** A resource row with its file, when it is a live uploaded file. */
+export type ResourceFileRow = {
   id: string
   title: string
   kind: LectureResourceDTO['kind']
   external_url: string | null
   size_bytes: number | null
   added_at: string
+  file_id: string | null
+  file_name: string | null
+  file_kind: StoredFileKind | null
+  file_bytes: number | null
+  file_at: string | null
 }
 
-export async function resourcesFor(db: Db, lectureId: string): Promise<LectureResourceDTO[]> {
-  const rows = await query<ResourceRow>(db, `SELECT id, title, kind, external_url, size_bytes, added_at FROM lesson_resources WHERE lesson_id = ?1 ORDER BY position, id`, lectureId)
-  return rows.map((row) => ({ id: row.id, title: row.title, kind: row.kind, externalUrl: row.external_url, sizeBytes: row.size_bytes, addedAt: row.added_at }))
+export const RESOURCE_COLUMNS = `r.id, r.title, r.kind, r.external_url, r.size_bytes, r.added_at,
+  m.id AS file_id, m.original_name AS file_name, m.kind AS file_kind, m.byte_size AS file_bytes, m.created_at AS file_at`
+export const RESOURCE_FILE_JOIN = `LEFT JOIN media_assets m ON m.id = r.media_asset_id AND m.removed_at IS NULL AND m.purged_at IS NULL`
+
+/** `base` is where this reader downloads files: /api/teacher/files or /api/student/files. */
+export function resourceDTO(row: ResourceFileRow, base: string): LectureResourceDTO {
+  const file = row.file_id ? fileDTO({ id: row.file_id, original_name: row.file_name!, kind: row.file_kind!, byte_size: row.file_bytes!, created_at: row.file_at! }, base) : null
+  return { id: row.id, title: row.title, kind: row.kind, externalUrl: row.external_url, sizeBytes: file ? file.sizeBytes : row.size_bytes, addedAt: row.added_at, file }
+}
+
+/** A lecture's links and live files, in order. A resource whose file was removed is left out. */
+export async function resourcesFor(db: Db, lectureId: string, base = '/api/teacher/files'): Promise<LectureResourceDTO[]> {
+  const rows = await query<ResourceFileRow>(
+    db,
+    `SELECT ${RESOURCE_COLUMNS} FROM lesson_resources r ${RESOURCE_FILE_JOIN}
+      WHERE r.lesson_id = ?1 AND (r.external_url IS NOT NULL OR m.id IS NOT NULL) ORDER BY r.position, r.id`,
+    lectureId,
+  )
+  return rows.map((row) => resourceDTO(row, base))
 }
 
 function availabilityStatus(row: LectureRow): LectureAvailabilityStatus {
@@ -289,35 +313,41 @@ export async function addLectureResource(
   db: Db,
   teacherId: string,
   lectureId: string,
-  input: { title: string; kind: LectureResourceDTO['kind']; externalUrl: string; sizeBytes: number | null },
+  input: { title: string; kind: LectureResourceDTO['kind']; externalUrl: string | null; sizeBytes: number | null },
+  /** For an uploaded file: the asset's insert, run in the same batch, and its id. */
+  file?: { id: string; insert: D1PreparedStatement },
 ): Promise<TeacherLectureDetailDTO | null> {
   const owned = await ownedLecture(db, teacherId, lectureId)
   if (!owned) return null
 
   const next = await queryOne<{ position: number }>(db, `SELECT COALESCE(MAX(position), -1) + 1 AS position FROM lesson_resources WHERE lesson_id = ?1`, lectureId)
   const now = nowIso()
-  await execute(
-    db,
-    `INSERT INTO lesson_resources (id, lesson_id, title, kind, external_url, size_bytes, position, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    newId(`res-${lectureId}`),
-    lectureId,
-    input.title,
-    input.kind,
-    input.externalUrl,
-    input.sizeBytes,
-    next?.position ?? 0,
-    now,
-  )
-  await execute(db, `UPDATE lessons SET updated_at = ?1 WHERE id = ?2`, now, lectureId)
+  await db.batch([
+    ...(file ? [file.insert] : []),
+    db
+      .prepare(`INSERT INTO lesson_resources (id, lesson_id, title, kind, external_url, size_bytes, position, added_at, media_asset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(newId(`res-${lectureId}`), lectureId, input.title, input.kind, input.externalUrl, input.sizeBytes, next?.position ?? 0, now, file?.id ?? null),
+    db.prepare(`UPDATE lessons SET updated_at = ?1 WHERE id = ?2`).bind(now, lectureId),
+  ])
   return lectureDetail(db, teacherId, lectureId)
+}
+
+/** The course a teacher's lecture belongs to, or null when it is not theirs. */
+export async function lectureCourse(db: Db, teacherId: string, lectureId: string) {
+  return (await ownedLecture(db, teacherId, lectureId))?.course_id ?? null
 }
 
 export async function removeLectureResource(db: Db, teacherId: string, lectureId: string, resourceId: string): Promise<TeacherLectureDetailDTO | null> {
   const owned = await ownedLecture(db, teacherId, lectureId)
   if (!owned) return null
 
-  const removed = await execute(db, `DELETE FROM lesson_resources WHERE id = ?1 AND lesson_id = ?2`, resourceId, lectureId)
-  if (!removed) return null
-  await execute(db, `UPDATE lessons SET updated_at = ?1 WHERE id = ?2`, nowIso(), lectureId)
+  const existing = await queryOne<{ media_asset_id: string | null }>(db, `SELECT media_asset_id FROM lesson_resources WHERE id = ?1 AND lesson_id = ?2`, resourceId, lectureId)
+  if (!existing) return null
+  // The row goes; an uploaded file is only marked removed, and its bytes wait for the office's purge.
+  await db.batch([
+    ...(existing.media_asset_id ? [removeStatement(db, existing.media_asset_id)] : []),
+    db.prepare(`DELETE FROM lesson_resources WHERE id = ?1 AND lesson_id = ?2`).bind(resourceId, lectureId),
+    db.prepare(`UPDATE lessons SET updated_at = ?1 WHERE id = ?2`).bind(nowIso(), lectureId),
+  ])
   return lectureDetail(db, teacherId, lectureId)
 }

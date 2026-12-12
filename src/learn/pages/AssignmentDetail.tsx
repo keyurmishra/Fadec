@@ -4,10 +4,13 @@ import { Link, useParams } from 'react-router'
 
 import { Button } from '../../components/Button'
 import { Textarea } from '../../components/Field'
+import { FileRow, UPLOAD_HINT, UploadButton } from '../../components/Files'
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui'
+import { MAX_FILES_PER_ATTEMPT } from '../../contracts/files'
 import type { StudentAssignmentDetailDTO, StudentAttemptDTO } from '../../contracts/learning'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { studentApi } from '../../lib/student-api'
+import { uploadFile } from '../../lib/upload'
 import { LATE_POLICY_LABEL, STUDENT_ASSIGNMENT_STATUS_META, dateTimeLabel, relativeDue } from '../meta'
 
 /*
@@ -140,7 +143,7 @@ function Brief({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
 function HandIn({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
   const [attempts, setAttempts] = useState<StudentAttemptDTO[]>(assignment.attempts)
   const [draft, setDraft] = useState(() => assignment.attempts.find((a) => a.status === 'IN_PROGRESS')?.text ?? '')
-  const [busy, setBusy] = useState<'start' | 'save' | 'submit' | null>(null)
+  const [busy, setBusy] = useState<'start' | 'save' | 'submit' | 'upload' | 'remove' | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -182,6 +185,34 @@ function HandIn({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
     setNotice('Draft saved.')
   }
 
+  async function attach(file: File) {
+    if (!open) return
+    setBusy('upload')
+    setError(null)
+    const res = await uploadFile<StudentAttemptDTO>(`/api/student/attempts/${encodeURIComponent(open.id)}/files`, file)
+    setBusy(null)
+    if (!res.ok) {
+      setError(res.fieldErrors?.file ?? res.error)
+      return
+    }
+    replace(res.data)
+    setNotice(`${file.name} attached to your draft.`)
+  }
+
+  async function detach(fileId: string) {
+    if (!open) return
+    setBusy('remove')
+    setError(null)
+    const res = await studentApi.del<StudentAttemptDTO>(`/api/student/attempts/${encodeURIComponent(open.id)}/files/${encodeURIComponent(fileId)}`)
+    setBusy(null)
+    if (!res.ok) {
+      setError(res.error)
+      return
+    }
+    replace(res.data)
+    setNotice('File removed from your draft.')
+  }
+
   async function handIn() {
     if (!open) return
     setBusy('submit')
@@ -219,13 +250,32 @@ function HandIn({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
         ) : (
           <p className="text-[13.5px] text-muted">
             {remaining} {remaining === 1 ? 'attempt' : 'attempts'} left.{' '}
-            {assignment.allowFileUpload ? 'This brief asks for a file, and file uploads are not built here yet, so text is all you can hand in.' : 'Write your answer here.'}
+            {assignment.allowFileUpload ? `Write your answer, attach files, or both. Up to ${MAX_FILES_PER_ATTEMPT} files.` : 'Write your answer here.'}
           </p>
         )}
 
         {open && (
           <>
             <Textarea label="Your answer" value={draft} onChange={(e) => setDraft(e.target.value)} hint="Plain text. Nothing is handed in until you press the button below." />
+
+            {assignment.allowFileUpload && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-medium">
+                    Files <span className="figures font-normal text-muted">({open.files.length} of {MAX_FILES_PER_ATTEMPT})</span>
+                  </span>
+                  <UploadButton onFile={attach} busy={busy === 'upload'} disabled={busy !== null || open.files.length >= MAX_FILES_PER_ATTEMPT} label="Attach a file" />
+                </div>
+                {open.files.length > 0 && (
+                  <div className="flex flex-col divide-y divide-line border border-line bg-surface">
+                    {open.files.map((f) => (
+                      <FileRow key={f.id} file={f} onRemove={() => detach(f.id)} removing={busy !== null} />
+                    ))}
+                  </div>
+                )}
+                <p className="text-[12.5px] text-muted">{UPLOAD_HINT} Files stay with this attempt and cannot be changed once it is handed in.</p>
+              </div>
+            )}
 
             {pastDue && (
               <p className="flex items-start gap-2 text-[13px] text-muted">
@@ -253,7 +303,7 @@ function HandIn({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
                 <Button variant="secondary" loading={busy === 'save'} onClick={save} disabled={busy === 'submit'}>
                   Save draft
                 </Button>
-                <Button variant="violet" onClick={() => setConfirming(true)} disabled={busy !== null || !draft.trim()}>
+                <Button variant="violet" onClick={() => setConfirming(true)} disabled={busy !== null || (!draft.trim() && !open.files.length)}>
                   Hand in for marking
                 </Button>
               </div>
@@ -289,6 +339,13 @@ function HandIn({ assignment }: { assignment: StudentAssignmentDetailDTO }) {
                     </div>
                   </div>
 
+                  {attempt.files.length > 0 && (
+                    <div className="flex flex-col divide-y divide-line border border-line">
+                      {attempt.files.map((f) => (
+                        <FileRow key={f.id} file={f} />
+                      ))}
+                    </div>
+                  )}
                   {attempt.grade ? (
                     <div className="flex flex-col gap-1.5 border-t border-line pt-2.5">
                       <p className="text-[12.5px] text-muted">Returned {dateTimeLabel(attempt.grade.publishedAt)}</p>

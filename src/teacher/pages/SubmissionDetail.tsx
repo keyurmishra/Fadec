@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Button } from '../../components/Button'
+import { FileRow } from '../../components/Files'
 import { Input, Textarea } from '../../components/Field'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
@@ -245,14 +246,21 @@ export function TeacherSubmissionDetail() {
             ) : (
               <div className="px-5 py-4 text-[13.5px] text-muted">No written answer was submitted.</div>
             )}
-            {submission.fileName && (
+            {submission.files.length > 0 && (
+              <div className="flex flex-col divide-y divide-line border-t border-line">
+                {submission.files.map((f) => (
+                  <FileRow key={f.id} file={f} />
+                ))}
+              </div>
+            )}
+            {submission.fileName && submission.files.length === 0 && (
               <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3">
                 <span className="flex size-8 shrink-0 items-center justify-center border border-line bg-surface-2 text-muted" aria-hidden>
                   <FileText className="size-4" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate text-[13.5px] font-medium">{submission.fileName}</span>
-                  <span className="text-[11.5px] text-muted">Attached file · file storage is not connected in this build, so the name is the record</span>
+                  <span className="text-[11.5px] text-muted">Demo record: only the file name was stored, there is no file to open</span>
                 </span>
               </div>
             )}

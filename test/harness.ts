@@ -17,24 +17,27 @@ import { applyMigrations } from './migrations'
 export { DEMO_PASSWORD }
 
 // Bindings from wrangler.jsonc, held in memory only: nothing is written to .wrangler/.
-const proxy = await getPlatformProxy<{ DB: D1Database }>({ persist: false, envFiles: [] })
+const proxy = await getPlatformProxy<{ DB: D1Database; FILES: R2Bucket }>({ persist: false, envFiles: [] })
 
 afterAll(() => proxy.dispose())
 
 const assets = { fetch: async () => new Response('asset', { status: 200 }) } as unknown as Fetcher
 
-let env: { ASSETS: Fetcher; DB: D1Database; SEED_DEMO?: string } | null = null
+let env: { ASSETS: Fetcher; DB: D1Database; FILES?: R2Bucket; SEED_DEMO?: string } | null = null
 
 async function getEnv() {
   if (!env) {
     await applyMigrations(proxy.env.DB)
-    env = { ASSETS: assets, DB: proxy.env.DB, SEED_DEMO: 'true' }
+    env = { ASSETS: assets, DB: proxy.env.DB, FILES: proxy.env.FILES, SEED_DEMO: 'true' }
   }
   return env
 }
 
 /** The test file's own in-memory D1 database, for tests that build or inspect one directly. */
 export const testDb = () => proxy.env.DB
+
+/** The test file's own in-memory R2 bucket. */
+export const testFiles = () => proxy.env.FILES
 
 type CallOptions = {
   method?: string
@@ -50,36 +53,43 @@ type CallOptions = {
    */
   ip?: string
   headers?: Record<string, string>
+  /** A multipart body (file uploads). The boundary header is set by the Request. */
+  form?: FormData
+  /** Replace the R2 binding: null leaves the environment without one. */
+  files?: R2Bucket | null
 }
 
 let nextIp = 1
 const freshIp = () => `198.51.100.${nextIp++ % 250}-${nextIp}`
 
 /** Sends one request through the app and returns the status, headers and parsed JSON. */
-export async function call(path: string, { method, body, rawBody, cookie, contentType, db, seedDemo, ip, headers: extra }: CallOptions = {}) {
+export async function call(path: string, { method, body, rawBody, cookie, contentType, db, seedDemo, ip, headers: extra, form, files }: CallOptions = {}) {
   const base = await getEnv()
   let bindings = base
   if (db) bindings = { ...bindings, DB: db }
   if (seedDemo !== undefined) bindings = { ...bindings, SEED_DEMO: seedDemo ?? undefined }
+  if (files !== undefined) bindings = { ...bindings, FILES: files ?? undefined }
   const headers = new Headers(extra)
   if (cookie) headers.set('cookie', cookie)
   headers.set('cf-connecting-ip', ip ?? freshIp())
-  let payload: string | undefined
-  if (rawBody !== undefined) payload = rawBody
+  let payload: string | FormData | undefined
+  if (form) payload = form
+  else if (rawBody !== undefined) payload = rawBody
   else if (body !== undefined) payload = JSON.stringify(body)
-  if (payload !== undefined) headers.set('content-type', contentType ?? 'application/json')
+  if (payload !== undefined && !form) headers.set('content-type', contentType ?? 'application/json')
   const res = await app.fetch(
     new Request(`http://localhost${path}`, { method: method ?? (payload !== undefined ? 'POST' : 'GET'), headers, body: payload }),
     bindings,
   )
-  const text = await res.text()
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  const text = new TextDecoder().decode(bytes)
   let json: any = null
   try {
     json = text ? JSON.parse(text) : null
   } catch {
     json = text
   }
-  return { status: res.status, headers: res.headers, json }
+  return { status: res.status, headers: res.headers, json, bytes }
 }
 
 /** The `name=value` part of a Set-Cookie header, ready to send back. */

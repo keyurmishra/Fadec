@@ -33,6 +33,7 @@ import { admissionsAdmin } from '../admissions-routes'
 import { enrolmentAdmin } from '../enrolment-routes'
 import { attendanceAdmin } from '../attendance-routes'
 import { announcementAdmin } from '../announcement-routes'
+import { fileAdmin } from '../file-routes'
 import { adminFrom, callerFrom, type Caller } from './identity'
 import { revokeAllStatement } from './sessions'
 
@@ -73,6 +74,8 @@ admin.route('/', enrolmentAdmin)
 admin.route('/', attendanceAdmin)
 // Announcements and academy notices, likewise.
 admin.route('/', announcementAdmin)
+// Stored files: storage figures, downloads and purging, likewise.
+admin.route('/', fileAdmin)
 
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')

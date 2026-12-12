@@ -27,6 +27,8 @@ import type {
   StudentAttemptDTO,
   StudentIdentityDTO,
 } from '../contracts/learning'
+import type { StoredFileDTO } from '../contracts/files'
+import { filesForSubmissions } from '../worker/files'
 import { execute, newId, query, queryOne, type Db } from './sql'
 
 /** Long enough for an essay, short enough to stay one row. */
@@ -132,7 +134,7 @@ const SELECT_ATTEMPT = `
   JOIN course_enrolments e ON e.course_id = c.id AND e.student_id = ?1 AND e.status = 'ACTIVE'
   WHERE s.student_user_id = ?1 AND a.published_at IS NOT NULL AND c.status <> 'ARCHIVED'`
 
-function attemptDto(row: AttemptRow): StudentAttemptDTO {
+function attemptDto(row: AttemptRow, files: StoredFileDTO[] = []): StudentAttemptDTO {
   const submitted = row.status === 'SUBMITTED'
   /*
     published_at is what the studio sets when it returns a mark. A score on its
@@ -153,12 +155,25 @@ function attemptDto(row: AttemptRow): StudentAttemptDTO {
     submittedAt: submitted ? row.submitted_at : null,
     isLate: !!row.is_late,
     grade,
+    files,
   }
+}
+
+const STUDENT_FILES = '/api/student/files'
+
+async function withFiles(db: Db, rows: AttemptRow[]): Promise<StudentAttemptDTO[]> {
+  const files = await filesForSubmissions(db, rows.map((r) => r.id), STUDENT_FILES)
+  return rows.map((r) => attemptDto(r, files.get(r.id) ?? []))
+}
+
+/** One attempt with its files. */
+async function oneWithFiles(db: Db, row: AttemptRow): Promise<StudentAttemptDTO> {
+  return (await withFiles(db, [row]))[0]
 }
 
 async function attemptsFor(db: Db, studentId: string, assignmentId: string): Promise<StudentAttemptDTO[]> {
   const rows = await query<AttemptRow>(db, `${SELECT_ATTEMPT} AND s.assignment_id = ?2 ORDER BY s.attempt_number DESC`, studentId, assignmentId)
-  return rows.map(attemptDto)
+  return withFiles(db, rows)
 }
 
 async function attemptRow(db: Db, studentId: string, attemptId: string): Promise<AttemptRow | null> {
@@ -173,7 +188,7 @@ async function openAttempt(db: Db, studentId: string, assignmentId: string): Pro
     studentId,
     assignmentId,
   )
-  return row ? attemptDto(row) : null
+  return row ? oneWithFiles(db, row) : null
 }
 
 export type StartAttemptResult =
@@ -232,7 +247,7 @@ export async function startAttempt(
     throw error
   }
   const row = await attemptRow(db, student.id, id)
-  return row ? { status: 'OK', attempt: attemptDto(row) } : { status: 'NOT_FOUND' }
+  return row ? { status: 'OK', attempt: await oneWithFiles(db, row) } : { status: 'NOT_FOUND' }
 }
 
 type AttemptOk = { status: 'OK'; attempt: StudentAttemptDTO }
@@ -257,7 +272,7 @@ export async function saveAttempt(db: Db, studentId: string, attemptId: string, 
     attemptId,
   )
   const updated = await attemptRow(db, studentId, attemptId)
-  return updated ? { status: 'OK', attempt: attemptDto(updated) } : { status: 'NOT_FOUND' }
+  return updated ? { status: 'OK', attempt: await oneWithFiles(db, updated) } : { status: 'NOT_FOUND' }
 }
 
 /**
@@ -270,7 +285,15 @@ export async function submitAttempt(db: Db, studentId: string, attemptId: string
   const row = await attemptRow(db, studentId, attemptId)
   if (!row) return { status: 'NOT_FOUND' }
   if (row.status !== 'IN_PROGRESS') return { status: 'ALREADY_SUBMITTED' }
-  if (!text.trim()) return { status: 'EMPTY' }
+  if (!text.trim()) {
+    // A hand-in can be files alone, where the assignment takes files.
+    const files = await queryOne<{ n: number }>(
+      db,
+      `SELECT COUNT(*) AS n FROM submission_files f JOIN media_assets m ON m.id = f.media_asset_id WHERE f.submission_id = ?1 AND m.removed_at IS NULL`,
+      attemptId,
+    )
+    if (!files?.n) return { status: 'EMPTY' }
+  }
   if (text.length > MAX_ANSWER_LENGTH) return { status: 'TOO_LONG' }
 
   const late = now > Date.parse(row.due_at)
@@ -288,5 +311,5 @@ export async function submitAttempt(db: Db, studentId: string, attemptId: string
     attemptId,
   )
   const updated = await attemptRow(db, studentId, attemptId)
-  return updated ? { status: 'OK', attempt: attemptDto(updated) } : { status: 'NOT_FOUND' }
+  return updated ? { status: 'OK', attempt: await oneWithFiles(db, updated) } : { status: 'NOT_FOUND' }
 }

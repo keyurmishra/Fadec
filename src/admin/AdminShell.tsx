@@ -20,6 +20,7 @@ const NAV = [
   { to: '/admin/announcements', label: 'Announcements' },
   { to: '/admin/accounts', label: 'Accounts' },
   { to: '/admin/sign-ups', label: 'Sign-ups' },
+  { to: '/admin/storage', label: 'Storage' },
 ] as const
 
 export function AdminShell() {

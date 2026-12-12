@@ -18,6 +18,7 @@ import {
   type AssignmentPatch,
 } from '../teacher/assignments'
 import { studentAnnouncementRoutes, teacherAnnouncementRoutes } from './announcement-routes'
+import { studentFileRoutes, teacherFileRoutes } from './file-routes'
 import { DatabaseNotMigrated, demoEnabled, ensureDatabase } from '../teacher/db'
 import { apiError, apiNotFound, badJson, implausiblePath, invalid, serverError, unavailable } from './errors'
 import { assignmentsForStudent, MAX_ANSWER_LENGTH, saveAttempt, startAttempt, studentAssignment, submitAttempt } from '../teacher/student-assignments'
@@ -166,6 +167,8 @@ app.route('/api/teacher', teacherAttendanceRoutes)
 app.route('/api/student', studentAttendanceRoutes)
 app.route('/api/teacher', teacherAnnouncementRoutes)
 app.route('/api/student', studentAnnouncementRoutes)
+app.route('/api/teacher', teacherFileRoutes)
+app.route('/api/student', studentFileRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
 
@@ -545,8 +548,8 @@ app.post('/api/teacher/lectures/:lectureId/resources', async (c) => {
   if (!kind) return invalid({ kind: 'Choose a resource kind.' })
   const url = typeof body.externalUrl === 'string' ? body.externalUrl.trim() : ''
   if (!/^https?:\/\/[^\s]+$/i.test(url)) {
-    // Hosted files need the media upload endpoint this build does not have yet.
-    return invalid({ externalUrl: 'Paste a full http(s) link. Uploading files is not connected yet.' })
+    // Files go through POST /api/teacher/lectures/:id/files instead.
+    return invalid({ externalUrl: 'Paste a full http(s) link, or upload a file instead.' })
   }
 
   const updated = await addLectureResource(db, teacher.teacherId, lectureId, { title, kind, externalUrl: url, sizeBytes: null })

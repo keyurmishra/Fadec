@@ -1,11 +1,13 @@
-import { ArrowLeft, ArrowRight, Check, Clock, ExternalLink, FileText, Link2, PlayCircle, RotateCw, Undo2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Clock, Download, ExternalLink, FileText, Link2, PlayCircle, RotateCw, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Button } from '../../components/Button'
+import { FileIcon } from '../../components/Files'
 import { Badge, EmptyState, Skeleton } from '../../components/ui'
 import type { LectureCompleteResultDTO, LectureProgressCountDTO, LectureVideoDTO, StudentLectureDTO } from '../../contracts/lectures'
 import { studentApi } from '../../lib/student-api'
+import { formatBytes } from '../../lib/upload'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { LectureProgress } from '../components/LectureProgress'
 import { dateTimeLabel } from '../meta'
@@ -189,6 +191,19 @@ function LectureView({ lecture }: { lecture: StudentLectureDTO }) {
               <ul className="flex flex-col divide-y divide-line border border-line bg-surface">
                 {lecture.resources.map((r) => (
                   <li key={r.id}>
+                    {r.file ? (
+                      <a href={r.file.downloadUrl} download className="flex items-center gap-3 px-4 py-3 text-[13.5px] hover:bg-surface-2">
+                        <FileIcon kind={r.file.kind} className="shrink-0 text-muted" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate font-medium">{r.title}</span>
+                          <span className="truncate text-[11.5px] text-muted">
+                            {r.file.name} · {formatBytes(r.file.sizeBytes)}
+                          </span>
+                        </span>
+                        <Download className="size-3.5 shrink-0 text-muted" aria-hidden />
+                        <span className="sr-only">(download)</span>
+                      </a>
+                    ) : (
                     <a
                       href={r.externalUrl ?? undefined}
                       target="_blank"
@@ -203,6 +218,7 @@ function LectureView({ lecture }: { lecture: StudentLectureDTO }) {
                       <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden />
                       <span className="sr-only">(opens in a new tab)</span>
                     </a>
+                    )}
                   </li>
                 ))}
               </ul>

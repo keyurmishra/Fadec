@@ -13,6 +13,7 @@
 */
 import type { LatePolicy } from './assessment'
 import type { AuditStamp, Id, IsoDateTime } from './common'
+import type { StoredFileDTO } from './files'
 
 /** Payment is not a source yet; it is the reserved fourth value. */
 export type EnrollmentSource = 'MANUAL_GRANT' | 'TEACHER_INVITE' | 'FREE'
@@ -127,6 +128,8 @@ export type StudentAttemptDTO = {
   isLate: boolean
   /** Null until the teacher publishes a mark for this attempt. */
   grade: StudentAttemptGradeDTO | null
+  /** Files attached to this attempt. Fixed once it is handed in. */
+  files: StoredFileDTO[]
 }
 
 export type StudentAssignmentDetailDTO = StudentAssignmentSummaryDTO & {
