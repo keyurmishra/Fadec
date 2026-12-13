@@ -9,6 +9,7 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { Badge, Card, EmptyState, Kicker, Skeleton } from '../components/ui'
 import type { AdminAccountDTO, AdminActionDTO, AssignableRole, CreateAccountResultDTO, PasswordLinkDTO, UpdateAccountRequestDTO } from '../contracts/auth'
+import type { LinkEmailDTO } from '../contracts/email'
 import { authApi } from '../lib/auth-api'
 import { StudentCoursesModal } from './StudentCourses'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
@@ -55,7 +56,7 @@ export function AdminAccounts() {
   const [filter, setFilter] = useState<'ALL' | AssignableRole>('ALL')
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<AdminAccountDTO | null>(null)
-  const [link, setLink] = useState<{ link: PasswordLinkDTO; account: AdminAccountDTO } | null>(null)
+  const [link, setLink] = useState<LinkValue | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [courses, setCourses] = useState<string | null>(null)
 
@@ -79,10 +80,10 @@ export function AdminAccounts() {
 
   async function newLink(account: AdminAccountDTO) {
     setBusy(`link-${account.id}`)
-    const res = await authApi.post<{ link: PasswordLinkDTO }>(`/api/admin/accounts/${account.id}/password-link`, {})
+    const res = await authApi.post<{ link: PasswordLinkDTO; email: LinkEmailDTO | null }>(`/api/admin/accounts/${account.id}/password-link`, {})
     setBusy(null)
     if (!res.ok) return toast(res.error)
-    setLink({ link: res.data.link, account })
+    setLink({ link: res.data.link, account, email: res.data.email })
     load()
   }
 
@@ -220,7 +221,7 @@ export function AdminAccounts() {
           onClose={() => setCreating(false)}
           onCreated={(result) => {
             setCreating(false)
-            setLink({ link: result.link, account: result.account })
+            setLink({ link: result.link, account: result.account, email: result.email })
             load()
           }}
         />
@@ -358,9 +359,12 @@ function AccountForm({ account, self = false, onClose, onCreated, onSaved }: For
   )
 }
 
-export function LinkModal({ value, onClose }: { value: { link: PasswordLinkDTO; account: AdminAccountDTO }; onClose: () => void }) {
+export type LinkValue = { link: PasswordLinkDTO; account: Pick<AdminAccountDTO, 'name' | 'email'>; email?: LinkEmailDTO | null }
+
+export function LinkModal({ value, onClose }: { value: LinkValue; onClose: () => void }) {
   const toast = useToast()
   const { link, account } = value
+  const emailed = value.email?.status === 'QUEUED'
 
   async function copy() {
     try {
@@ -375,15 +379,24 @@ export function LinkModal({ value, onClose }: { value: { link: PasswordLinkDTO; 
     <Modal open onClose={onClose} title={link.purpose === 'SET_UP' ? 'Set-up link' : 'Reset link'} footer={<Button onClick={onClose}>Done</Button>}>
       <div className="flex flex-col gap-4">
         <p className="text-[13.5px]">
-          Give this link to <strong>{account.name}</strong> ({account.email}). It works once, until {fmtDateTime(link.expiresAt)}, and any earlier link for this
-          account no longer works.
+          {emailed ? (
+            <>
+              This link has also been emailed to <strong>{account.name}</strong> ({value.email!.to}). Check its progress under Email.
+            </>
+          ) : (
+            <>
+              Give this link to <strong>{account.name}</strong> ({account.email}).
+            </>
+          )}{' '}
+          It works once, until {fmtDateTime(link.expiresAt)}, and any earlier link for this account no longer works.
         </p>
         <Input label="Link" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} />
         <Button variant="secondary" icon={<Copy className="size-4" aria-hidden />} onClick={copy} className="self-start">
           Copy link
         </Button>
         <p className="text-[12px] text-muted">
-          It is shown only now: FADEC keeps only a fingerprint of it. Email delivery is not set up yet, so send it yourself through a channel you trust.
+          It is shown only now: FADEC keeps only a fingerprint of it.{' '}
+          {emailed ? 'If the email does not arrive, copy the link and send it through a channel you trust.' : 'Email is off in this environment, so send it yourself through a channel you trust.'}
         </p>
       </div>
     </Modal>

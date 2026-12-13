@@ -18,6 +18,10 @@ export const SIGNIN_EMAIL: Limit = { kind: 'signin-email', max: 5, windowMs: WIN
 export const SIGNIN_IP: Limit = { kind: 'signin-ip', max: 20, windowMs: WINDOW }
 /** Attempts to use or inspect a password link from one IP address. */
 export const LINK_IP: Limit = { kind: 'link-ip', max: 20, windowMs: WINDOW }
+/** "Email me a reset link" requests from one IP address. */
+export const RESET_IP: Limit = { kind: 'reset-ip', max: 5, windowMs: WINDOW }
+/** "Email me a reset link" requests for one email, whoever asks: at most three an hour. */
+export const RESET_EMAIL: Limit = { kind: 'reset-email', max: 3, windowMs: 60 * 60 * 1000 }
 /** Public form submissions (applications, RSVPs, subscriptions) from one IP address. */
 export const FORM_IP: Limit = { kind: 'form-ip', max: 10, windowMs: WINDOW }
 

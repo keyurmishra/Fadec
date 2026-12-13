@@ -62,8 +62,8 @@ export function AdminApplications() {
         <Kicker>Academy admin</Kicker>
         <h1 className="font-display text-[34px] leading-tight">Applications</h1>
         <p className="max-w-[64ch] text-[14px] text-muted">
-          Applications sent from the website. Review each one, keep notes for the office, and create the student’s account once it is accepted. Applicants are
-          not emailed yet: contact them yourself.
+          Applications sent from the website. Review each one, keep notes for the office, and create the student’s account once it is accepted. Where email is on,
+          the applicant is emailed when you accept or reject, unless you untick it.
         </p>
       </div>
 

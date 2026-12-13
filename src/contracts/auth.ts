@@ -13,6 +13,7 @@
     still checks the role it needs, whatever workspace is active.
 */
 import type { AuditStamp, Id, IsoDateTime } from './common'
+import type { LinkEmailDTO } from './email'
 
 export type Role = 'STUDENT' | 'TEACHER' | 'ACADEMY_ADMIN' | 'SUPPORT' | 'SUPER_ADMIN'
 
@@ -139,6 +140,8 @@ export type CreateAccountResultDTO = {
   account: AdminAccountDTO
   /** The set-up link for the new person. Shown once. */
   link: PasswordLinkDTO
+  /** Whether the link was also emailed to them (M9). */
+  email: LinkEmailDTO | null
 }
 
 /** PATCH /api/admin/accounts/:id. Suspending ends every session of the account. */

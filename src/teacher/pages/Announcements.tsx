@@ -13,7 +13,7 @@ import { PageHeader } from '../components/ui'
 /*
   /teach/announcements: posts to the teacher's own courses (drafts, published,
   withdrawn, with who has read them), and notices from the academy office.
-  Nothing is emailed: students see posts in the portal.
+  Publishing also emails the students, once, unless they turned these emails off. Later edits are not emailed.
 */
 const BASE = '/api/teacher/announcements'
 type Load = { status: 'loading' } | { status: 'ready'; data: TeacherAnnouncementsDTO } | { status: 'error'; error: string }

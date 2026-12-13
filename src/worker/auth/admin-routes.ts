@@ -22,6 +22,7 @@ import {
   createAccount,
   listAccounts,
   normaliseEmail,
+  linkEmail,
   passwordLinkStatements,
   profileStatements,
   ROLES,
@@ -34,6 +35,9 @@ import { enrolmentAdmin } from '../enrolment-routes'
 import { attendanceAdmin } from '../attendance-routes'
 import { announcementAdmin } from '../announcement-routes'
 import { fileAdmin } from '../file-routes'
+import { emailAdmin } from '../email-routes'
+import { deliverSoon, emailSettings } from '../email'
+import { passwordLinkEmail } from '../notifications'
 import { adminFrom, callerFrom, type Caller } from './identity'
 import { revokeAllStatement } from './sessions'
 
@@ -76,6 +80,8 @@ admin.route('/', attendanceAdmin)
 admin.route('/', announcementAdmin)
 // Stored files: storage figures, downloads and purging, likewise.
 admin.route('/', fileAdmin)
+// The email outbox: what was sent, retries and a test email, likewise.
+admin.route('/', emailAdmin)
 
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')
@@ -104,9 +110,11 @@ admin.post('/accounts', async (c) => {
   if (!roles || roles.length === 0) errors.roles = 'Choose at least one role.'
   if (Object.keys(errors).length) return invalid(errors)
 
-  const created = await createAccount(db, actor.user.id, { email, name, roles: roles!, ...profileInput(body) }, origin(c.req.url))
+  const mode = emailSettings(c.env).mode
+  const created = await createAccount(db, actor.user.id, { email, name, roles: roles!, ...profileInput(body) }, origin(c.req.url), undefined, Date.now(), mode)
   if (!created.ok) return invalid(Object.fromEntries(created.problems.map((p) => [p.field, p.message])))
-  return c.json({ account: created.account, link: created.link }, 201)
+  deliverSoon(c)
+  return c.json({ account: created.account, link: created.link, email: created.email }, 201)
 })
 
 admin.patch('/accounts/:userId', async (c) => {
@@ -161,9 +169,15 @@ admin.post('/accounts/:userId/password-link', async (c) => {
   if (target.status !== 'ACTIVE') return apiError(409, 'Reactivate this account before creating a link.')
   const purpose = target.password_hash ? 'RESET' : 'SET_UP'
   const now = Date.now()
+  const mode = emailSettings(c.env).mode
   const link = await passwordLinkStatements(db, target.id, purpose, actor.user.id, origin(c.req.url), now)
-  await db.batch([...link.statements, auditStatement(db, actor.user.id, 'PASSWORD_LINK_CREATED', target.id, purpose === 'RESET' ? 'Reset link' : 'Set-up link', now)])
-  return c.json({ link: link.link })
+  await db.batch([
+    ...link.statements,
+    auditStatement(db, actor.user.id, 'PASSWORD_LINK_CREATED', target.id, purpose === 'RESET' ? 'Reset link' : 'Set-up link', now),
+    passwordLinkEmail(db, mode, target, link.link, link.id, now),
+  ])
+  deliverSoon(c)
+  return c.json({ link: link.link, email: linkEmail(mode, target.email) })
 })
 
 admin.post('/accounts/:userId/revoke-sessions', async (c) => {

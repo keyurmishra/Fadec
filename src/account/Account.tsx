@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { Button } from '../components/Button'
-import { FormError, Input } from '../components/Field'
+import { Checkbox, FormError, Input } from '../components/Field'
 import { Badge, Card, Container, Kicker, Skeleton } from '../components/ui'
 import { useToast } from '../components/Toast'
 import type { SessionDeviceDTO, UserSessionDTO, WorkspaceRole } from '../contracts/auth'
+import type { EmailPreferencesDTO } from '../contracts/email'
 import { authApi, signOut, SIGN_IN, WORKSPACE_HOME, WORKSPACE_LABEL } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { fmtDateTime } from './format'
@@ -14,8 +15,8 @@ import { useSession } from './session'
 
 /*
   /account: the signed-in person's own account. Which workspaces they can open,
-  their password, and every device signed in to the account, each of which
-  they can sign out.
+  their password, which emails they receive, and every device signed in to
+  the account, each of which they can sign out.
 */
 export function Account() {
   useDocumentTitle('Your account')
@@ -46,6 +47,7 @@ export function Account() {
         </div>
 
         <Workspaces session={session} />
+        <EmailPreferences isStudent={session.availableWorkspaces.includes('STUDENT')} />
         <Sessions />
         <ChangePassword email={session.user.email} />
       </Container>
@@ -89,6 +91,53 @@ function Workspaces({ session }: { session: UserSessionDTO }) {
             </li>
           ))}
         </ul>
+      )}
+      {error && <FormError>{error}</FormError>}
+    </Card>
+  )
+}
+
+/*
+  What this person is emailed. Password links and application decisions always
+  send. Saved as soon as a box changes, and read back from the server.
+*/
+function EmailPreferences({ isStudent }: { isStudent: boolean }) {
+  const toast = useToast()
+  const [prefs, setPrefs] = useState<EmailPreferencesDTO | null>(null)
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    authApi.get<EmailPreferencesDTO>('/api/auth/email-preferences').then((res) => (res.ok ? setPrefs(res.data) : setError(res.error)))
+  }, [])
+
+  async function change(next: EmailPreferencesDTO) {
+    const before = prefs
+    setPrefs(next) // shown at once, put back if the server refuses
+    setSaving(true)
+    setError('')
+    const res = await authApi.put<EmailPreferencesDTO>('/api/auth/email-preferences', next)
+    setSaving(false)
+    if (!res.ok) {
+      setPrefs(before)
+      return setError(res.error)
+    }
+    setPrefs(res.data)
+    toast('Email preferences saved')
+  }
+
+  return (
+    <Card className="flex flex-col gap-4 p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-display text-[22px] leading-tight">Email</h2>
+        <p className="text-[13.5px] text-muted">Choose what we email you about. Password links always arrive by email, and everything is also in the portal.</p>
+      </div>
+      {!prefs && !error && <Skeleton className="h-16" />}
+      {prefs && (
+        <div className="flex flex-col gap-3" aria-busy={saving}>
+          <Checkbox label="New announcements for my courses and from the academy office" checked={prefs.announcements} disabled={saving} onChange={(e) => change({ ...prefs, announcements: e.target.checked })} />
+          {isStudent && <Checkbox label="When a teacher returns my marked work" checked={prefs.marks} disabled={saving} onChange={(e) => change({ ...prefs, marks: e.target.checked })} />}
+        </div>
       )}
       {error && <FormError>{error}</FormError>}
     </Card>

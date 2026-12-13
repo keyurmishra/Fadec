@@ -51,6 +51,7 @@ import { TeacherAnnouncements } from './teacher/pages/Announcements'
 import { StudentAnnouncements } from './learn/pages/Announcements'
 import { AdminAnnouncements } from './admin/Announcements'
 import { AdminStorage } from './admin/Storage'
+import { AdminEmail } from './admin/Email'
 import { TeacherAnalytics } from './teacher/pages/Analytics'
 import { StudentTimetable } from './learn/pages/Timetable'
 import { StudentProgress } from './learn/pages/Progress'
@@ -149,6 +150,7 @@ function AppRoutes() {
             <Route path="courses" element={<AdminCourses />} />
             <Route path="announcements" element={<AdminAnnouncements />} />
             <Route path="storage" element={<AdminStorage />} />
+            <Route path="email" element={<AdminEmail />} />
             <Route path="courses/:id" element={<AdminCourseDetail />} />
             <Route path="sessions/:sessionId" element={<AdminSessionRegister />} />
             <Route path="accounts" element={<AdminAccounts />} />
