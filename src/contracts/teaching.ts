@@ -10,6 +10,7 @@
 import type { AuditStamp, Id, IsoDateTime, MoneyDTO } from './common'
 import type { LatePolicy } from './assessment'
 import type { ChapterDTO, CourseStatus, InstructorSummaryDTO, LessonDTO, SectionDTO } from './catalog'
+import type { ClassSessionDTO } from './attendance'
 import type { LectureProgressStatsDTO, LectureVideoDTO } from './lectures'
 
 /** Who the teaching studio is signed in as. */
@@ -154,46 +155,7 @@ export type AttachmentDTO = {
   sizeBytes: number | null
 }
 
-export type LiveClassStatus = 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED'
-
-export type LiveClassDTO = AuditStamp & {
-  id: Id
-  courseId: Id
-  courseTitle: string
-  sectionId: Id | null
-  title: string
-  topic: string
-  startsAt: IsoDateTime
-  durationMinutes: number
-  meetingUrl: string | null
-  status: LiveClassStatus
-  enrolledCount: number
-  attendanceTakenAt: IsoDateTime | null
-}
-
-export type AttendanceStatus = 'PRESENT' | 'LATE' | 'ABSENT'
-
-export type AttendanceRecordDTO = {
-  sessionId: Id
-  liveClassId: Id | null
-  studentUserId: Id
-  status: AttendanceStatus
-  note: string | null
-  markedByUserId: Id
-  markedAt: IsoDateTime
-}
-
-export type AttendanceSummaryDTO = {
-  sessionId: Id
-  courseId: Id
-  total: number
-  present: number
-  late: number
-  absent: number
-  /** 0–100, (present + late) / total. */
-  percent: number
-  savedAt: IsoDateTime | null
-}
+/* Class sessions and attendance live in ./attendance (M6). */
 
 export type AnnouncementDTO = AuditStamp & {
   id: Id
@@ -276,8 +238,8 @@ export type TeacherDashboardDTO = {
     /** Null until there is a real basis for it (progress, attendance and quiz history). */
     atRiskStudents: number | null
   }
-  /** Live classes are not built yet; always empty until they are. */
-  upcomingClasses: LiveClassDTO[]
+  /** The teacher's next scheduled sessions, soonest first. */
+  upcomingClasses: ClassSessionDTO[]
   upcomingDeadlines: TeacherDeadlineDTO[]
   recentSubmissions: TeacherRecentSubmissionDTO[]
   activity: TeacherActivityDTO[]

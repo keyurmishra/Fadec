@@ -142,8 +142,8 @@ export type RosterStudentDTO = {
   assignmentsHandedIn: number
   /** Quizzes on this course with at least one handed-in attempt. */
   quizzesAttempted: number
-  /** Not recorded by FADEC yet. */
-  attendancePercent: null
+  /** 0–100 from the course's registers, or null when no register counts for this student yet. */
+  attendancePercent: number | null
   /** Published lectures on this course the student has marked complete. */
   lecturesCompleted: number
 }

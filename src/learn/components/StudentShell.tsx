@@ -24,6 +24,8 @@ const PORTAL_NAV = [
   { to: '/learn/courses', label: 'My courses' },
   { to: '/learn/assignments', label: 'Assignments' },
   { to: '/learn/quizzes', label: 'Quizzes' },
+  { to: '/learn/timetable', label: 'Timetable' },
+  { to: '/learn/progress', label: 'Progress' },
 ] as const
 
 const StudentContext = createContext<StudentIdentityDTO | null>(null)

@@ -24,6 +24,6 @@ describe('upgrading an M1 database', () => {
     expect(lessonColumns.results.map((c) => c.name)).toContain('video_url')
     expect((await db.prepare(`SELECT COUNT(*) AS n FROM lecture_progress`).first<{ n: number }>())!.n).toBe(0)
     const applied = await db.prepare(`SELECT name FROM d1_migrations ORDER BY id`).all<{ name: string }>()
-    expect(applied.results.map((r) => r.name)).toEqual(['0001_baseline.sql', '0002_accounts.sql', '0003_admissions.sql', '0004_enrolment.sql', '0005_lecture_progress.sql'])
+    expect(applied.results.map((r) => r.name)).toEqual(['0001_baseline.sql', '0002_accounts.sql', '0003_admissions.sql', '0004_enrolment.sql', '0005_lecture_progress.sql', '0006_attendance.sql'])
   })
 })

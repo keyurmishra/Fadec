@@ -44,6 +44,13 @@ import { TeacherLectureDetail } from './teacher/pages/LectureDetail'
 import { TeacherLectures } from './teacher/pages/Lectures'
 import { TeacherOverview } from './teacher/pages/Overview'
 import { TeacherPlaceholder } from './teacher/pages/Placeholder'
+import { TeacherLiveClasses } from './teacher/pages/LiveClasses'
+import { TeacherSessionRegister } from './teacher/pages/SessionRegister'
+import { TeacherAttendance } from './teacher/pages/Attendance'
+import { TeacherAnalytics } from './teacher/pages/Analytics'
+import { StudentTimetable } from './learn/pages/Timetable'
+import { StudentProgress } from './learn/pages/Progress'
+import { AdminSessionRegister } from './admin/SessionRegister'
 import { TeacherQuizAttempt } from './teacher/pages/QuizAttempt'
 import { TeacherQuizDetail } from './teacher/pages/QuizDetail'
 import { TeacherQuizzes } from './teacher/pages/Quizzes'
@@ -137,6 +144,7 @@ function AppRoutes() {
             <Route path="applications/:id" element={<AdminApplicationDetail />} />
             <Route path="courses" element={<AdminCourses />} />
             <Route path="courses/:id" element={<AdminCourseDetail />} />
+            <Route path="sessions/:sessionId" element={<AdminSessionRegister />} />
             <Route path="accounts" element={<AdminAccounts />} />
             <Route path="sign-ups" element={<AdminSignUps />} />
           </Route>
@@ -157,6 +165,8 @@ function AppRoutes() {
             <Route index element={<Navigate to="/learn/courses" replace />} />
             <Route path="courses" element={<StudentCourses />} />
             <Route path="courses/:courseId" element={<StudentCourseOutline />} />
+            <Route path="timetable" element={<StudentTimetable />} />
+            <Route path="progress" element={<StudentProgress />} />
             <Route path="lectures/:lectureId" element={<StudentLecture />} />
             <Route path="assignments" element={<StudentAssignments />} />
             <Route path="assignments/:assignmentId" element={<StudentAssignmentDetail />} />
@@ -188,28 +198,9 @@ function AppRoutes() {
             <Route path="quizzes" element={<TeacherQuizzes />} />
             <Route path="quizzes/:quizId" element={<TeacherQuizDetail />} />
             <Route path="quizzes/:quizId/attempts/:attemptId" element={<TeacherQuizAttempt />} />
-            <Route
-              path="live"
-              element={
-                <TeacherPlaceholder
-                  title="Live Classes"
-                  phase="Phase 5"
-                  description="Schedule sessions, share the link and keep a record of what ran."
-                  items={['Month calendar of scheduled classes', 'Meeting link and topic', 'Edit or cancel with a notification', 'Past sessions and attendance hand-off']}
-                />
-              }
-            />
-            <Route
-              path="attendance"
-              element={
-                <TeacherPlaceholder
-                  title="Attendance"
-                  phase="Phase 5"
-                  description="Mark a register for each session and report on attendance."
-                  items={['Course and session picker', 'Present, late and absent', 'Saved register history', 'Percentage totals and CSV export']}
-                />
-              }
-            />
+            <Route path="live" element={<TeacherLiveClasses />} />
+            <Route path="sessions/:sessionId" element={<TeacherSessionRegister />} />
+            <Route path="attendance" element={<TeacherAttendance />} />
             <Route path="students" element={<TeacherStudents />} />
             <Route
               path="announcements"
@@ -222,17 +213,7 @@ function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="analytics"
-              element={
-                <TeacherPlaceholder
-                  title="Analytics & Reports"
-                  phase="Phase 7"
-                  description="Performance, completion, attendance and submission rates by course."
-                  items={['Course comparison with charts', 'Attendance and engagement trends', 'Submission rates', 'Students at risk, with CSV export']}
-                />
-              }
-            />
+            <Route path="analytics" element={<TeacherAnalytics />} />
             <Route
               path="settings"
               element={

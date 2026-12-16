@@ -12,9 +12,9 @@ import { PageHeader } from '../components/ui'
 
 /*
   /teach/students: who is enrolled on each of the teacher's courses, from D1.
-  Handed-in work and lectures marked complete are counted by the server against
-  what is published. FADEC does not record attendance yet, so that column says
-  so instead of showing a number. Enrolment itself is managed by the office.
+  Handed-in work, lectures marked complete and attendance are counted by the
+  server from stored records. A student with no counted register shows that
+  instead of a number. Enrolment itself is managed by the office.
 */
 type Load = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; data: TeacherRosterDTO }
 
@@ -132,7 +132,9 @@ export function TeacherStudents() {
                       <td className="figures py-2.5 pr-3 text-right">
                         {s.quizzesAttempted} of {course.quizzesSet}
                       </td>
-                      <td className="py-2.5 pr-3 text-muted">Not tracked yet</td>
+                      <td className="figures py-2.5 pr-3">
+                        {s.attendancePercent === null ? <span className="text-faint">No registers yet</span> : `${s.attendancePercent}%`}
+                      </td>
                       <td className="figures py-2.5 text-right">
                         {s.lecturesCompleted} of {course.lecturesPublished}
                       </td>

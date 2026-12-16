@@ -82,6 +82,7 @@ import { readBody } from './http'
 import { saveRsvp, saveSubscriber, submitApplication } from './admissions'
 import { coursesForStudent, teacherRoster } from './enrolment'
 import { courseOutline, openLecture, setLectureComplete } from './student-lectures'
+import { studentAttendanceRoutes, teacherAttendanceRoutes } from './attendance-routes'
 
 // The Worker in front of the static site. Every form posts here and each route
 // validates its input with the same rules the browser uses. Accounts, sessions,
@@ -160,6 +161,8 @@ async function formLimit(c: { env: Env; req: { header: (n: string) => string | u
 
 app.route('/api/auth', auth)
 app.route('/api/admin', admin)
+app.route('/api/teacher', teacherAttendanceRoutes)
+app.route('/api/student', studentAttendanceRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
 
