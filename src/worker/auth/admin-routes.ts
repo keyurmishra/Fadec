@@ -36,6 +36,7 @@ import { attendanceAdmin } from '../attendance-routes'
 import { announcementAdmin } from '../announcement-routes'
 import { fileAdmin } from '../file-routes'
 import { emailAdmin } from '../email-routes'
+import { quizAdmin } from '../quiz-routes'
 import { deliverSoon, emailSettings } from '../email'
 import { passwordLinkEmail } from '../notifications'
 import { adminFrom, callerFrom, type Caller } from './identity'
@@ -82,6 +83,8 @@ admin.route('/', announcementAdmin)
 admin.route('/', fileAdmin)
 // The email outbox: what was sent, retries and a test email, likewise.
 admin.route('/', emailAdmin)
+// Results tables for any course (M10), likewise.
+admin.route('/', quizAdmin)
 
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')

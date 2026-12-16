@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, Clock, Download, ExternalLink, FileText, Link2, PlayCircle, RotateCw, Undo2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Clock, Download, ExternalLink, FileText, Link2, ListChecks, PlayCircle, RotateCw, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -182,6 +182,30 @@ function LectureView({ lecture }: { lecture: StudentLectureDTO }) {
               </div>
             )}
           </section>
+
+          {lecture.quizzes.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-[12px] font-semibold tracking-[0.12em] text-muted uppercase">Check your understanding</h2>
+              <ul className="flex flex-col divide-y divide-line border border-line bg-surface">
+                {lecture.quizzes.map((q) => (
+                  <li key={q.id}>
+                    <Link to={`/learn/quizzes/${q.id}`} className="flex items-center gap-3 px-4 py-3 text-[13.5px] hover:bg-surface-2">
+                      <ListChecks className="size-4 shrink-0 text-muted" aria-hidden />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{q.title}</span>
+                        <span className="text-[11.5px] text-muted">
+                          {q.status === 'OPEN' ? 'Open now' : q.status === 'SCHEDULED' ? 'Opens soon' : 'Closed'} · {q.attemptsUsed} of {q.attemptsAllowed}{' '}
+                          {q.attemptsAllowed === 1 ? 'attempt' : 'attempts'} used
+                          {q.bestPercent !== null ? ` · best ${q.bestPercent}%` : ''}
+                        </span>
+                      </span>
+                      <ArrowRight className="size-3.5 shrink-0 text-muted" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="flex flex-col gap-3">
             <h2 className="text-[12px] font-semibold tracking-[0.12em] text-muted uppercase">Resources</h2>

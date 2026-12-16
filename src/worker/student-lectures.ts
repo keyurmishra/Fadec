@@ -20,6 +20,7 @@ import type {
   StudentOutlineLectureDTO,
 } from '../contracts/lectures'
 import { resourcesFor } from '../teacher/lectures'
+import { lectureQuizzes } from '../teacher/student-quizzes'
 import { execute, nowIso, placeholders, query, queryOne, type Db } from '../teacher/sql'
 import { videoFor } from '../teacher/video'
 
@@ -167,7 +168,7 @@ export async function openLecture(db: Db, studentId: string, lectureId: string):
     now,
   )
 
-  const [progress, resources, rows] = await Promise.all([
+  const [progress, resources, rows, quizzes] = await Promise.all([
     queryOne<{ first_opened_at: string; completed_at: string | null }>(
       db,
       `SELECT first_opened_at, completed_at FROM lecture_progress WHERE student_id = ?1 AND lesson_id = ?2`,
@@ -176,6 +177,7 @@ export async function openLecture(db: Db, studentId: string, lectureId: string):
     ),
     resourcesFor(db, lectureId, '/api/student/files'),
     outlineRows(db, studentId, row.course_id),
+    lectureQuizzes(db, studentId, lectureId),
   ])
 
   // Previous and next skip lectures that are not open, so every button leads somewhere.
@@ -202,6 +204,7 @@ export async function openLecture(db: Db, studentId: string, lectureId: string):
     completedAt: progress?.completed_at ?? null,
     previous: at > 0 ? neighbour(open[at - 1]) : null,
     next: at >= 0 ? neighbour(open[at + 1]) : null,
+    quizzes,
   }
 }
 

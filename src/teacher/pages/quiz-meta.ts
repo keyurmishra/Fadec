@@ -17,14 +17,20 @@ export const QUESTION_TYPE_META: Record<QuizQuestionType, { label: string; hint:
   MULTIPLE_CHOICE: { label: 'Multiple choice', hint: 'Every correct option must be chosen, and nothing else. Scored automatically.' },
   TRUE_FALSE: { label: 'True / false', hint: 'A statement the student marks true or false. Scored automatically.' },
   SHORT_ANSWER: { label: 'Short answer', hint: 'A written answer you mark by hand. Blank answers score 0 automatically.' },
+  NUMERICAL: { label: 'Numerical', hint: 'A number, such as a heading or a time. Scored automatically within the tolerance you set.' },
 }
 
-export const QUESTION_TYPES: QuizQuestionType[] = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'SHORT_ANSWER']
+export const QUESTION_TYPES: QuizQuestionType[] = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TRUE_FALSE', 'NUMERICAL', 'SHORT_ANSWER']
 
 export const RELEASE_META: Record<QuizReleasePolicy, { label: string; description: string }> = {
   IMMEDIATE: { label: 'Results on submit', description: 'Students see their score and the correct answers as soon as they hand in (after any short answers are marked).' },
   AFTER_CLOSE: { label: 'Results after closing', description: 'Scores and correct answers stay hidden until the quiz closes, so early finishers cannot share them.' },
+  MANUAL: { label: 'Released by me', description: 'Scores stay hidden until you press “Release results”, for example after marking a mock exam together.' },
 }
+
+/** How a numerical key reads: "245 ±2 °". */
+export const numericLabel = (key: { value: number; tolerance: number; unit?: string }) =>
+  `${key.value}${key.tolerance ? ` ±${key.tolerance}` : ''}${key.unit ? ` ${key.unit}` : ''}`
 
 export const ATTEMPT_STATUS_META: Record<QuizAttemptMarkingStatus, { label: string; tone: Tone }> = {
   IN_PROGRESS: { label: 'In progress', tone: 'blue' },

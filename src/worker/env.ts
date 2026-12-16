@@ -24,6 +24,13 @@ export type Env = {
   EMAIL_FROM?: string
   /** Most emails sent in any 24 hours. Defaults to 100, Resend's free daily limit. */
   EMAIL_DAILY_CAP?: string
+  /**
+   * The site's own address, such as "https://fadec.example", for links in
+   * emails the cron queues with no request to read it from (quiz results that
+   * appear when a quiz closes). Without it the cron leaves those to the next
+   * request that reads the quiz.
+   */
+  APP_ORIGIN?: string
   /** Secret, set with `wrangler secret put RESEND_API_KEY`. Never in wrangler.jsonc. */
   RESEND_API_KEY?: string
 }

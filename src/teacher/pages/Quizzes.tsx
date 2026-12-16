@@ -1,4 +1,4 @@
-import { AlertCircle, Plus, RotateCw, Search } from 'lucide-react'
+import { AlertCircle, Library, Plus, RotateCw, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
@@ -21,7 +21,11 @@ import { QUIZ_STATUS_META, RELEASE_META, defaultCloseInput } from './quiz-meta'
   New quiz creates a draft with its settings only. Questions are written on the
   quiz's own page, which is also where the publish checklist lives.
 */
-type Data = { items: TeacherQuizSummaryDTO[]; courses: { id: string; title: string }[] }
+type Data = {
+  items: TeacherQuizSummaryDTO[]
+  courses: { id: string; title: string }[]
+  subjects: { id: string; name: string; courseIds: string[] }[]
+}
 type Load = { status: 'loading' } | { status: 'ready'; data: Data } | { status: 'error'; error: string; code: number }
 
 type StatusFilter = 'ALL' | QuizStatusView
@@ -35,6 +39,7 @@ export function TeacherQuizzes() {
   const [state, setState] = useState<Load>({ status: 'loading' })
   const [reload, setReload] = useState(0)
   const [course, setCourse] = useState('ALL')
+  const [subject, setSubject] = useState('ALL')
   const [status, setStatus] = useState<StatusFilter>('ALL')
   const [query, setQuery] = useState('')
 
@@ -47,6 +52,7 @@ export function TeacherQuizzes() {
   const [opensAt, setOpensAt] = useState('')
   const [closesAt, setClosesAt] = useState('')
   const [duration, setDuration] = useState('30')
+  const [newSubject, setNewSubject] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -62,14 +68,16 @@ export function TeacherQuizzes() {
 
   const quizzes = state.status === 'ready' ? state.data.items : []
   const courses = state.status === 'ready' ? state.data.courses : []
+  const subjects = state.status === 'ready' ? state.data.subjects : []
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
     return quizzes
       .filter((z) => course === 'ALL' || z.courseId === course)
+      .filter((z) => subject === 'ALL' || (subject === 'NONE' ? !z.subjectId : z.subjectId === subject))
       .filter((z) => status === 'ALL' || z.status === status)
       .filter((z) => !q || z.title.toLowerCase().includes(q) || z.courseTitle.toLowerCase().includes(q))
-  }, [quizzes, course, status, query])
+  }, [quizzes, course, subject, status, query])
 
   const countFor = (value: StatusFilter) => quizzes.filter((z) => value === 'ALL' || z.status === value).length
   const toMark = quizzes.reduce((n, z) => n + z.toMarkCount, 0)
@@ -84,6 +92,7 @@ export function TeacherQuizzes() {
     setClosesAt(defaultCloseInput())
     setDuration('30')
     setNewCourse(courses[0]?.id ?? '')
+    setNewSubject('')
   }
 
   async function submitCreate() {
@@ -104,9 +113,10 @@ export function TeacherQuizzes() {
       opensAt: opens,
       closesAt: closes,
       durationMinutes: minutes,
+      subjectId: newSubject || null,
     })
     setBusy(false)
-    if (!res.ok) return setFormError(res.error)
+    if (!res.ok) return setFormError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.error)
     setCreating(false)
     toast('Quiz created as a draft. Add its questions next.')
     navigate(`/teach/quizzes/${res.data.id}`)
@@ -119,9 +129,14 @@ export function TeacherQuizzes() {
         title="Quizzes & Tests"
         description="Timed quizzes across your courses. Choice questions are scored the moment a student hands in; short answers wait here for you to mark."
         actions={
-          <Button icon={<Plus className="size-4" aria-hidden />} onClick={openCreate} disabled={state.status !== 'ready' || !courses.length}>
-            New quiz
-          </Button>
+          <>
+            <Button variant="secondary" to="/teach/question-bank" icon={<Library className="size-4" aria-hidden />}>
+              Question bank
+            </Button>
+            <Button icon={<Plus className="size-4" aria-hidden />} onClick={openCreate} disabled={state.status !== 'ready' || !courses.length}>
+              New quiz
+            </Button>
+          </>
         }
       />
 
@@ -163,6 +178,15 @@ export function TeacherQuizzes() {
               </option>
             ))}
           </Select>
+          <Select label="Subject" hideLabel value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full sm:w-[220px]">
+            <option value="ALL">All subjects</option>
+            {subjects.map((sub) => (
+              <option key={sub.id} value={sub.id}>
+                {sub.name}
+              </option>
+            ))}
+            <option value="NONE">No subject</option>
+          </Select>
         </div>
       </div>
 
@@ -200,6 +224,7 @@ export function TeacherQuizzes() {
                 onClick={() => {
                   setQuery('')
                   setCourse('ALL')
+                  setSubject('ALL')
                   setStatus('ALL')
                 }}
               >
@@ -237,7 +262,8 @@ export function TeacherQuizzes() {
                         {z.title}
                       </Link>
                       <span className="block max-w-[46ch] truncate text-[12px] text-muted">
-                        {z.courseTitle} · {z.questionCount} {z.questionCount === 1 ? 'question' : 'questions'} · {z.maxScore} marks
+                        {z.courseTitle}
+                        {z.subjectName ? ` · ${z.subjectName}` : ''} · {z.questionCount} {z.questionCount === 1 ? 'question' : 'questions'} · {z.maxScore} marks
                       </span>
                     </th>
                     <td className="px-3 py-3.5 text-muted">
@@ -257,7 +283,10 @@ export function TeacherQuizzes() {
                       ) : (
                         <span className="text-[12.5px] text-muted">Nothing yet</span>
                       )}
-                      <span className="mt-1 block text-[11.5px] text-muted">{RELEASE_META[z.releasePolicy].label}</span>
+                      <span className="mt-1 block text-[11.5px] text-muted">
+                        {RELEASE_META[z.releasePolicy].label}
+                        {z.releasePolicy === 'MANUAL' && z.status !== 'DRAFT' ? (z.releasedAt ? ' · released' : ' · not released yet') : ''}
+                      </span>
                     </td>
                     <td className="px-3 py-3.5">
                       <Badge tone={meta.tone}>{meta.label}</Badge>
@@ -298,12 +327,29 @@ export function TeacherQuizzes() {
       >
         <div className="flex flex-col gap-4">
           <p className="text-[13px] leading-relaxed text-muted">This creates a draft. You add the questions and publish it from the quiz's own page.</p>
-          <Select label="Course" value={newCourse} onChange={(e) => setNewCourse(e.target.value)}>
+          <Select
+            label="Course"
+            value={newCourse}
+            onChange={(e) => {
+              setNewCourse(e.target.value)
+              setNewSubject('')
+            }}
+          >
             {courses.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.title}
               </option>
             ))}
+          </Select>
+          <Select label="Subject" optional value={newSubject} onChange={(e) => setNewSubject(e.target.value)} hint="You can also place the quiz under a lecture from its page.">
+            <option value="">No subject</option>
+            {subjects
+              .filter((sub) => sub.courseIds.includes(newCourse))
+              .map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name}
+                </option>
+              ))}
           </Select>
           <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Air law mock 7" />
           <Textarea label="Instructions" optional rows={3} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder="Shown before a student starts." />

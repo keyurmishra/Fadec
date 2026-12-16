@@ -10,6 +10,7 @@
   whether they marked it complete. FADEC cannot see inside an embedded video,
   so there is no watch time and no percentage watched.
 */
+import type { StudentLectureQuizDTO } from './quizzes'
 import type { Id, IsoDateTime } from './common'
 import type { LectureResourceDTO } from './teaching'
 
@@ -96,6 +97,8 @@ export type StudentLectureDTO = {
   /** The neighbouring open lectures, in the teacher's order. */
   previous: LectureNeighbourDTO | null
   next: LectureNeighbourDTO | null
+  /** Published quizzes the teacher placed under this lecture (M10). */
+  quizzes: StudentLectureQuizDTO[]
 }
 
 /** POST /api/student/lectures/:lectureId/complete */

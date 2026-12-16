@@ -85,7 +85,7 @@ describe('quiz authoring', () => {
       [{ ...BASE, durationMinutes: 2.5 }, 'durationMinutes'],
       [{ ...BASE, attemptsAllowed: 11 }, 'attemptsAllowed'],
       [{ ...BASE, passPercent: 101 }, 'passPercent'],
-      [{ ...BASE, releasePolicy: 'MANUAL' }, 'releasePolicy'],
+      [{ ...BASE, releasePolicy: 'WHENEVER' }, 'releasePolicy'],
       [{ ...BASE, shuffleQuestions: 'yes' }, 'shuffleQuestions'],
     ]
     for (const [body, field] of cases) {
@@ -287,7 +287,10 @@ describe('quizzes in the student portal', () => {
     expect((await mark(short.id, { points: 1.5 })).status).toBe(422)
     expect((await mark(short.id, {})).status).toBe(422)
     expect((await mark(short.id, { points: 2, comment: 42 })).status).toBe(422)
-    expect((await mark(single.id, { points: 1 })).status).toBe(409)
+    // A score the key gave can be overridden (M10), but never without a reason.
+    const noReason = await mark(single.id, { points: 1 })
+    expect(noReason.status).toBe(422)
+    expect(Object.keys(noReason.json.fieldErrors)).toEqual(['reason'])
     expect((await mark('q-nope', { points: 1 })).status).toBe(404)
 
     const marked = await mark(short.id, { points: 3, comment: 'Mention the westbound levels too.' })

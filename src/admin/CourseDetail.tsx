@@ -13,6 +13,8 @@ import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { CourseForm } from './Courses'
 import { ProgressCharts } from '../components/ProgressCharts'
+import { ResultsTable } from '../components/ResultsTable'
+import type { CourseResultsDTO } from '../contracts/quizzes'
 import type { AdminCourseAttendanceDTO } from '../contracts/attendance'
 import { SESSION_KIND_LABEL, registerBadge, dayHeading, timeRange } from '../lib/attendance-meta'
 import { COURSE_STATUS_LABEL, COURSE_STATUS_TONE, LEVEL_LABEL } from './labels'
@@ -212,6 +214,7 @@ export function AdminCourseDetail() {
       </div>
 
       <CourseAttendance courseId={course.id} />
+      <CourseResults courseId={course.id} />
 
       {editing && (
         <CourseForm
@@ -518,6 +521,41 @@ function CourseAttendance({ courseId }: { courseId: string }) {
           </div>
         </>
       )}
+    </section>
+  )
+}
+
+/** Every student against every published quiz and assignment on this course (M10). Read only: teachers mark. */
+function CourseResults({ courseId }: { courseId: string }) {
+  const [data, setData] = useState<CourseResultsDTO | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    authApi.get<CourseResultsDTO>(`/api/admin/courses/${encodeURIComponent(courseId)}/results`).then((res) => {
+      if (cancelled) return
+      if (res.ok) setData(res.data)
+      else setError(res.error)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [courseId])
+
+  return (
+    <section className="flex flex-col gap-5 border-t border-line pt-8" aria-labelledby="results-heading">
+      <div className="flex flex-col gap-1">
+        <h2 id="results-heading" className="font-display text-[26px] leading-tight">
+          Results
+        </h2>
+        <p className="text-[13.5px] text-muted">Read only. Teachers mark and release results from the teaching studio.</p>
+      </div>
+      {error && (
+        <p role="alert" className="text-[14px] text-danger">
+          {error}
+        </p>
+      )}
+      {!data && !error && <Skeleton className="h-60" />}
+      {data && <ResultsTable results={data} csvHref={`/api/admin/courses/${encodeURIComponent(courseId)}/results.csv`} />}
     </section>
   )
 }

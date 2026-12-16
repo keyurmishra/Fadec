@@ -15,6 +15,7 @@ import type { EmailMode, EmailPreferencesDTO } from '../contracts/email'
 import type { ApplicationStatus } from '../contracts/admissions'
 import { emailStatement } from './email'
 import { query, queryOne, type Db } from '../teacher/sql'
+import { releasedSql } from '../teacher/quizzes'
 
 const SIGN_OFF = 'FADEC academy office'
 const prefsLine = (origin: string) => `You can turn these emails off on your account page: ${origin}/account`
@@ -174,6 +175,78 @@ export async function markReturnedEmail(db: Db, mode: EmailMode, submissionId: s
       now,
     ),
   ]
+}
+
+/* ------------------------------ quiz results --------------------------- */
+
+export type QuizResultScope = { attemptId?: string; quizId?: string; studentId?: string }
+
+/**
+ * One email per handed-in attempt, the first time its result may be shown:
+ * fully marked and allowed by the quiz's release rule. Every such attempt is
+ * stamped result_notified_at in the same batch, whether or not an email goes
+ * (the student may have turned marks emails off), so it is never considered
+ * again. A later regrade does not email a second time.
+ *
+ * With no scope this covers every quiz: the cron uses it to reach results
+ * that became visible when a quiz closed. At most `limit` attempts per call.
+ */
+export async function quizResultEmails(db: Db, mode: EmailMode, origin: string, scope: QuizResultScope, now = Date.now(), limit = 200): Promise<D1PreparedStatement[]> {
+  const at = new Date(now).toISOString()
+  const filters: string[] = []
+  const params: unknown[] = [at]
+  for (const [column, value] of [
+    ['t.id', scope.attemptId],
+    ['t.quiz_id', scope.quizId],
+    ['t.student_id', scope.studentId],
+  ] as const) {
+    if (!value) continue
+    params.push(value)
+    filters.push(`AND ${column} = ?${params.length}`)
+  }
+  params.push(limit)
+  const rows = await query<{ attempt_id: string; quiz_id: string; quiz: string; course: string; user_id: string | null; email: string | null; name: string | null; active: number; off: number }>(
+    db,
+    `SELECT t.id AS attempt_id, z.id AS quiz_id, z.title AS quiz, c.title AS course, u.id AS user_id, u.email, u.name,
+            (u.status = 'ACTIVE') AS active,
+            EXISTS (SELECT 1 FROM email_preferences p WHERE p.user_id = u.id AND p.marks = 0) AS off
+       FROM quiz_attempts t
+       JOIN quizzes z ON z.id = t.quiz_id
+       JOIN courses c ON c.id = z.course_id
+       JOIN students s ON s.id = t.student_id
+       LEFT JOIN users u ON u.id = s.user_id
+      WHERE t.status = 'SUBMITTED' AND t.needs_marking = 0 AND t.score IS NOT NULL AND t.result_notified_at IS NULL
+        AND z.published_at IS NOT NULL AND ${releasedSql('?1')}
+        ${filters.join(' ')}
+      ORDER BY t.submitted_at LIMIT ?${params.length}`,
+    ...params,
+  )
+  const statements: D1PreparedStatement[] = []
+  for (const row of rows) {
+    statements.push(db.prepare(`UPDATE quiz_attempts SET result_notified_at = ?1 WHERE id = ?2 AND result_notified_at IS NULL`).bind(at, row.attempt_id))
+    if (!row.user_id || !row.email || !row.active || row.off) continue
+    statements.push(
+      emailStatement(
+        db,
+        mode,
+        {
+          kind: 'QUIZ_RESULT',
+          dedupeKey: `quiz-result:${row.attempt_id}`,
+          to: row.email,
+          userId: row.user_id,
+          subject: `Your result for ${row.quiz} is ready`,
+          body: [
+            `Hello ${row.name ?? 'there'},`,
+            `Your result for the quiz “${row.quiz}” in ${row.course} is ready.`,
+            `See it in the portal: ${origin}/learn/quizzes/${row.quiz_id}`,
+            prefsLine(origin),
+          ].join('\n\n'),
+        },
+        now,
+      ),
+    )
+  }
+  return statements
 }
 
 /* ------------------------- application decisions ----------------------- */

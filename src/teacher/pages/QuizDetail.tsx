@@ -1,19 +1,25 @@
-import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, Check, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, Check, Copy, KeyRound, Library, Pencil, Plus, RotateCw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { Button, IconButton } from '../../components/Button'
-import { Checkbox, ChoiceCard, Input, Select, Textarea } from '../../components/Field'
+import { Checkbox, Input, Select, Textarea } from '../../components/Field'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { Badge, EmptyState, Skeleton } from '../../components/ui'
-import type { QuizQuestionAuthoringDTO, QuizQuestionInput, QuizQuestionType, QuizReleasePolicy, TeacherQuizDetailDTO } from '../../contracts/quizzes'
+import type { QuestionBankDTO, QuizKeyFixResultDTO, QuizQuestionAuthoringDTO, QuizReleasePolicy, TeacherQuizDetailDTO } from '../../contracts/quizzes'
+import { QUIZ_STATISTICS_MINIMUM } from '../../contracts/quizzes'
 import { cx } from '../../lib/cx'
+import { parseNumber } from '../../lib/parse-number'
 import { teacherApi } from '../../lib/teacher-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { PageHeader, Panel, ProgressBar } from '../components/ui'
 import { dateTimeLabel, fromDateTimeInput, toDateTimeInput } from './assessment-meta'
-import { ATTEMPT_STATUS_META, QUESTION_TYPES, QUESTION_TYPE_META, QUIZ_STATUS_META, RELEASE_META } from './quiz-meta'
+import { QuestionEditor } from './QuestionEditor'
+import { ATTEMPT_STATUS_META, numericLabel, QUESTION_TYPE_META, QUIZ_STATUS_META, RELEASE_META } from './quiz-meta'
+
+/** The quiz form's choices, from GET /api/teacher/quizzes. */
+type PlacementOptions = { subjects: Array<{ id: string; name: string; courseIds: string[] }>; lectures: Array<{ id: string; title: string; courseId: string; published: boolean }> }
 
 /*
   One quiz: its settings, its questions, the publish checklist and every
@@ -29,6 +35,7 @@ type Load = { status: 'loading' } | { status: 'ready'; data: TeacherQuizDetailDT
 export function TeacherQuizDetail() {
   const { quizId = '' } = useParams()
   const toast = useToast()
+  const navigate = useNavigate()
   const base = `/api/teacher/quizzes/${quizId}`
 
   const [state, setState] = useState<Load>({ status: 'loading' })
@@ -47,6 +54,14 @@ export function TeacherQuizDetail() {
   const [pass, setPass] = useState('')
   const [release, setRelease] = useState<QuizReleasePolicy>('IMMEDIATE')
   const [shuffle, setShuffle] = useState(false)
+  const [subjectId, setSubjectId] = useState('')
+  const [lectureId, setLectureId] = useState('')
+  const [placements, setPlacements] = useState<PlacementOptions | null>(null)
+
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [fixing, setFixing] = useState<QuizQuestionAuthoringDTO | null>(null)
+  const [banking, setBanking] = useState<QuizQuestionAuthoringDTO | null>(null)
+  const [fromBank, setFromBank] = useState(false)
 
   useDocumentTitle(`${state.status === 'ready' ? state.data.title : 'Quiz'} · Teaching studio`)
 
@@ -60,8 +75,20 @@ export function TeacherQuizDetail() {
     setPass(String(data.passPercent))
     setRelease(data.releasePolicy)
     setShuffle(data.shuffleQuestions)
+    setSubjectId(data.subjectId ?? '')
+    setLectureId(data.lectureId ?? '')
     setFormError('')
   }
+
+  useEffect(() => {
+    let cancelled = false
+    teacherApi.get<PlacementOptions>('/api/teacher/quizzes').then((res) => {
+      if (!cancelled && res.ok) setPlacements({ subjects: res.data.subjects, lectures: res.data.lectures })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -116,10 +143,43 @@ export function TeacherQuizDetail() {
       'settings',
       'PATCH',
       base,
-      { title: title.trim(), instructions: instructions.trim(), opensAt: opens, closesAt: closes, durationMinutes: minutes, attemptsAllowed: tries, passPercent: passMark, releasePolicy: release, shuffleQuestions: shuffle },
+      {
+        title: title.trim(),
+        instructions: instructions.trim(),
+        opensAt: opens,
+        closesAt: closes,
+        durationMinutes: minutes,
+        attemptsAllowed: tries,
+        passPercent: passMark,
+        releasePolicy: release,
+        shuffleQuestions: shuffle,
+        subjectId: subjectId || null,
+        lectureId: lectureId || null,
+      },
       true,
     )
     if (data) toast('Quiz settings saved')
+  }
+
+  async function duplicate() {
+    setBusy('duplicate')
+    setActionError('')
+    const res = await teacherApi.post<TeacherQuizDetailDTO>(`${base}/duplicate`, {})
+    setBusy(null)
+    if (!res.ok) return setActionError(res.error)
+    toast('Copied into a new draft. Check its dates before publishing.')
+    navigate(`/teach/quizzes/${res.data.id}`)
+  }
+
+  async function remove() {
+    setBusy('delete')
+    setActionError('')
+    const res = await teacherApi.del<unknown>(base)
+    setBusy(null)
+    setConfirmDelete(false)
+    if (!res.ok) return setActionError(res.error)
+    toast('Draft quiz deleted')
+    navigate('/teach/quizzes')
   }
 
   if (state.status === 'loading') {
@@ -183,6 +243,19 @@ export function TeacherQuizDetail() {
         actions={
           <>
             <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+            {isPublished && quiz.releasePolicy === 'MANUAL' && !quiz.releasedAt && (
+              <Button size="sm" loading={busy === 'release'} onClick={() => send('release', 'POST', `${base}/release`).then((d) => d && toast('Results released to students'))}>
+                Release results
+              </Button>
+            )}
+            <Button variant="secondary" size="sm" icon={<Copy className="size-4" aria-hidden />} loading={busy === 'duplicate'} onClick={duplicate}>
+              Duplicate
+            </Button>
+            {!isPublished && (
+              <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" aria-hidden />} onClick={() => setConfirmDelete(true)}>
+                Delete
+              </Button>
+            )}
             {isPublished && quiz.status === 'CLOSED' && !closePassed && (
               <Button variant="secondary" size="sm" loading={busy === 'close'} onClick={() => send('close', 'POST', `${base}/reopen`).then((d) => d && toast('Quiz re-opened'))}>
                 Reopen
@@ -236,14 +309,19 @@ export function TeacherQuizDetail() {
             description={quiz.editable ? 'Add, edit and order the questions. They are fixed once the quiz is published.' : 'Published: the question set is fixed. Unpublish (before anyone starts) to change it.'}
             action={
               quiz.editable ? (
-                <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditing('new')}>
-                  Add question
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" icon={<Library className="size-4" aria-hidden />} onClick={() => setFromBank(true)}>
+                    Add from bank
+                  </Button>
+                  <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditing('new')}>
+                    Add question
+                  </Button>
+                </div>
               ) : undefined
             }
           >
             {quiz.questions.length === 0 ? (
-              <EmptyState className="border-0" title="No questions yet" body="Add single choice, multiple choice, true/false or short answer questions." />
+              <EmptyState className="border-0" title="No questions yet" body="Add single choice, multiple choice, true/false, numerical or short answer questions, or copy them from a subject’s question bank." />
             ) : (
               <ol className="flex flex-col divide-y divide-line">
                 {quiz.questions.map((q, i) => (
@@ -270,9 +348,30 @@ export function TeacherQuizDetail() {
                         })}
                       </ul>
                     )}
+                    {q.type === 'NUMERICAL' && q.numeric && (
+                      <p className="flex items-center gap-2 pl-7 text-[13px] font-medium text-lime-ink">
+                        <Check className="size-3.5 shrink-0" aria-hidden />
+                        <span className="figures">{numericLabel(q.numeric)}</span>
+                      </p>
+                    )}
                     {q.type === 'SHORT_ANSWER' && q.modelAnswer && <p className="pl-7 text-[12.5px] text-muted">Marking guide: {q.modelAnswer}</p>}
+                    {!quiz.editable && (
+                      <div className="flex flex-wrap gap-1 pl-6">
+                        {q.type !== 'SHORT_ANSWER' && (
+                          <Button variant="ghost" size="sm" icon={<KeyRound className="size-4" aria-hidden />} disabled={busy !== null} onClick={() => setFixing(q)}>
+                            Correct the key
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" icon={<BookmarkPlus className="size-4" aria-hidden />} disabled={busy !== null} onClick={() => setBanking(q)}>
+                          Save to bank
+                        </Button>
+                      </div>
+                    )}
                     {quiz.editable && (
                       <div className="flex flex-wrap gap-1 pl-6">
+                        <IconButton aria-label={`Save question ${i + 1} to a question bank`} disabled={busy !== null} onClick={() => setBanking(q)}>
+                          <BookmarkPlus className="size-4" aria-hidden />
+                        </IconButton>
                         <IconButton aria-label={`Move question ${i + 1} up`} disabled={i === 0 || busy !== null} onClick={() => send(`move-${q.id}`, 'POST', `/api/teacher/quiz-questions/${q.id}/move`, { direction: 'UP' })}>
                           <ArrowUp className="size-4" aria-hidden />
                         </IconButton>
@@ -305,6 +404,31 @@ export function TeacherQuizDetail() {
             <div className="flex flex-col gap-4 px-5 py-4">
               <Input label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
               <Textarea label="Instructions" optional rows={3} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Select label="Subject" optional value={subjectId} onChange={(e) => setSubjectId(e.target.value)} hint="Files the quiz under a subject, for filters and results.">
+                  <option value="">No subject</option>
+                  {(placements?.subjects ?? [])
+                    .filter((sub) => sub.courseIds.includes(quiz.courseId) || sub.id === subjectId)
+                    .map((sub) => (
+                      <option key={sub.id} value={sub.id}>
+                        {sub.name}
+                      </option>
+                    ))}
+                  {subjectId && !placements?.subjects.some((sub) => sub.id === subjectId) && <option value={subjectId}>{quiz.subjectName ?? 'Current subject'}</option>}
+                </Select>
+                <Select label="Lecture" optional value={lectureId} onChange={(e) => setLectureId(e.target.value)} hint="Students see the quiz at the end of this lecture.">
+                  <option value="">No lecture</option>
+                  {(placements?.lectures ?? [])
+                    .filter((l) => l.courseId === quiz.courseId)
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.title}
+                        {l.published ? '' : ' (draft)'}
+                      </option>
+                    ))}
+                  {lectureId && !placements?.lectures.some((l) => l.id === lectureId) && <option value={lectureId}>{quiz.lectureTitle ?? 'Current lecture'}</option>}
+                </Select>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Input label="Opens" type="datetime-local" value={opensAt} onChange={(e) => setOpensAt(e.target.value)} />
                 <Input label="Closes" type="datetime-local" value={closesAt} onChange={(e) => setClosesAt(e.target.value)} />
@@ -365,7 +489,16 @@ export function TeacherQuizDetail() {
             </Panel>
           )}
 
-          <Panel title="Results" description="Against every enrolment on the course.">
+          <Panel
+            title="Results"
+            description={
+              quiz.releasePolicy === 'MANUAL'
+                ? quiz.releasedAt
+                  ? `Released to students ${dateTimeLabel(quiz.releasedAt)}. Results marked later show straight away.`
+                  : 'Held back: students see their results when you press “Release results”.'
+                : 'Against every enrolment on the course.'
+            }
+          >
             <div className="flex flex-col gap-3 px-5 py-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[13px] text-muted">Students who have sat it</span>
@@ -417,6 +550,24 @@ export function TeacherQuizDetail() {
             )}
           </Panel>
 
+          <StatisticsPanel quiz={quiz} />
+
+          {quiz.keyChanges.length > 0 && (
+            <Panel title="Key corrections" description="Each correction rescored every attempt that had the question.">
+              <ul className="flex flex-col divide-y divide-line">
+                {quiz.keyChanges.map((k) => (
+                  <li key={k.id} className="flex flex-col gap-0.5 px-5 py-3 text-[12.5px]">
+                    <span className="font-medium text-fg">{k.questionPrompt}</span>
+                    <span className="text-muted">
+                      {k.teacherName} · {dateTimeLabel(k.at)} · {k.changedAttempts} {k.changedAttempts === 1 ? 'score' : 'scores'} changed
+                    </span>
+                    <span className="text-muted">Reason: {k.reason}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+
           <div className="flex flex-col gap-1.5 border border-line bg-surface px-5 py-4 text-[12px] text-muted">
             <span>Created {dateTimeLabel(quiz.createdAt)}</span>
             {quiz.publishedAt && <span>Published {dateTimeLabel(quiz.publishedAt)}</span>}
@@ -424,6 +575,64 @@ export function TeacherQuizDetail() {
           </div>
         </div>
       </div>
+
+      <Modal
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title="Delete this draft quiz?"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={busy === 'delete'}>
+              Keep it
+            </Button>
+            <Button variant="danger" loading={busy === 'delete'} onClick={remove}>
+              Delete quiz
+            </Button>
+          </>
+        }
+      >
+        <p className="text-[14px] leading-relaxed">
+          “{quiz.title}” and its {quiz.questionCount} {quiz.questionCount === 1 ? 'question' : 'questions'} will be removed. Students have never seen it, so no results are lost. This cannot be undone.
+        </p>
+      </Modal>
+
+      {fixing && (
+        <KeyFixDialog
+          question={fixing}
+          onClose={() => setFixing(null)}
+          onDone={(result) => {
+            setState({ status: 'ready', data: result.quiz })
+            setFixing(null)
+            toast(result.changedAttempts ? `Key corrected: ${result.changedAttempts} ${result.changedAttempts === 1 ? 'score' : 'scores'} changed` : 'Key corrected: no scores changed')
+          }}
+        />
+      )}
+
+      {banking && (
+        <SaveToBankDialog
+          question={banking}
+          defaultSubjectId={quiz.subjectId}
+          subjects={(placements?.subjects ?? []).filter((sub) => sub.courseIds.includes(quiz.courseId))}
+          onClose={() => setBanking(null)}
+          onDone={(subjectName) => {
+            setBanking(null)
+            toast(`Copied to the ${subjectName} question bank`)
+          }}
+        />
+      )}
+
+      {fromBank && (
+        <FromBankDialog
+          quizId={quiz.id}
+          defaultSubjectId={quiz.subjectId}
+          onClose={() => setFromBank(false)}
+          onDone={(data, added) => {
+            setState({ status: 'ready', data })
+            setFromBank(false)
+            toast(`${added} ${added === 1 ? 'question' : 'questions'} copied from the bank`)
+          }}
+        />
+      )}
 
       {editing && (
         <QuestionEditor
@@ -444,147 +653,315 @@ export function TeacherQuizDetail() {
   )
 }
 
-type OptionDraft = { key: number; text: string; correct: boolean }
-
-let optionKey = 0
-const blankOptions = (): OptionDraft[] => [0, 1, 2, 3].map(() => ({ key: ++optionKey, text: '', correct: false }))
-
-/** Add or edit one question. Returns the server's error message, or null on success. */
-function QuestionEditor({ question, onClose, onSave }: { question: QuizQuestionAuthoringDTO | null; onClose: () => void; onSave: (input: QuizQuestionInput) => Promise<string | null> }) {
-  const [type, setType] = useState<QuizQuestionType>(question?.type ?? 'SINGLE_CHOICE')
-  const [prompt, setPrompt] = useState(question?.prompt ?? '')
-  const [points, setPoints] = useState(String(question?.points ?? 1))
-  const [modelAnswer, setModelAnswer] = useState(question?.modelAnswer ?? '')
-  const [truth, setTruth] = useState<'true' | 'false' | null>(question?.type === 'TRUE_FALSE' ? (question.correctOptionIds[0] as 'true' | 'false') : null)
-  const [options, setOptions] = useState<OptionDraft[]>(() =>
-    question && (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE')
-      ? question.options.map((o) => ({ key: ++optionKey, text: o.text, correct: question.correctOptionIds.includes(o.id) }))
-      : blankOptions(),
+/** Per-question figures and the score spread, once enough attempts are marked. */
+function StatisticsPanel({ quiz }: { quiz: TeacherQuizDetailDTO }) {
+  const stats = quiz.statistics
+  const most = Math.max(1, ...stats.bands)
+  return (
+    <Panel title="Question statistics" description={`Over handed-in attempts with every answer marked: ${stats.markedAttempts} so far.`}>
+      {stats.tooFew ? (
+        <p className="px-5 py-4 text-[13px] text-muted">
+          Shown once {QUIZ_STATISTICS_MINIMUM} attempts are fully marked. Fewer would say little, and could point to one student.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4 px-5 py-4">
+          <div className="flex flex-col gap-2">
+            <span className="text-[12px] font-medium text-muted">Scores, in bands of 10%</span>
+            <div className="flex h-24 items-end gap-1" role="img" aria-label={`Score spread: ${stats.bands.map((n, i) => `${i * 10}–${i === 9 ? 100 : i * 10 + 9}%: ${n}`).join(', ')}`}>
+              {stats.bands.map((n, i) => (
+                <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                  <div className="w-full bg-amber" style={{ height: `${Math.round((n / most) * 72)}px` }} />
+                  <span className="figures text-[10px] text-muted">{i * 10}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <table className="w-full text-[12.5px]">
+            <caption className="sr-only">Share of marked answers that earned full points, by question</caption>
+            <thead>
+              <tr className="text-left text-[11.5px] text-muted">
+                <th className="py-1.5 pr-2 font-semibold">Question</th>
+                <th className="py-1.5 pr-2 text-right font-semibold">Full marks</th>
+                <th className="py-1.5 text-right font-semibold">Average</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {stats.questions.map((q) => (
+                <tr key={q.questionId}>
+                  <td className="py-1.5 pr-2">
+                    <span className="figures text-muted">Q{q.position}</span> <span className="line-clamp-1">{q.prompt}</span>
+                  </td>
+                  <td className={cx('figures py-1.5 pr-2 text-right', q.correctPercent < 50 && 'font-semibold text-danger')}>{q.correctPercent}%</td>
+                  <td className="figures py-1.5 text-right">
+                    {q.averagePoints}/{q.points}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-[11.5px] text-muted">Questions under 50% are highlighted: worth checking the key or the wording.</p>
+        </div>
+      )}
+    </Panel>
   )
+}
+
+/** Correct the key of a published question, then rescore every attempt. */
+function KeyFixDialog({ question, onClose, onDone }: { question: QuizQuestionAuthoringDTO; onClose: () => void; onDone: (result: QuizKeyFixResultDTO) => void }) {
+  const [correct, setCorrect] = useState<string[]>(question.correctOptionIds)
+  const [value, setValue] = useState(question.numeric ? String(question.numeric.value) : '')
+  const [tolerance, setTolerance] = useState(question.numeric ? String(question.numeric.tolerance) : '0')
+  const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-
-  const isChoice = type === 'SINGLE_CHOICE' || type === 'MULTIPLE_CHOICE'
-
-  function toggleCorrect(key: number) {
-    setOptions((rows) => rows.map((o) => (o.key === key ? { ...o, correct: type === 'MULTIPLE_CHOICE' ? !o.correct : true } : type === 'SINGLE_CHOICE' ? { ...o, correct: false } : o)))
-  }
+  const multiple = question.type === 'MULTIPLE_CHOICE'
 
   async function save() {
-    const value = Number(points)
-    if (prompt.trim().length < 3) return setError('Write the question first.')
-    if (!Number.isInteger(value) || value < 1 || value > 100) return setError('Give the question 1–100 points.')
-
-    let input: QuizQuestionInput
-    if (type === 'TRUE_FALSE') {
-      if (!truth) return setError('Choose whether the statement is true or false.')
-      input = { type, prompt: prompt.trim(), points: value, options: [], correctIndexes: [truth === 'true' ? 0 : 1], modelAnswer: '' }
-    } else if (type === 'SHORT_ANSWER') {
-      input = { type, prompt: prompt.trim(), points: value, options: [], correctIndexes: [], modelAnswer: modelAnswer.trim() }
+    if (reason.trim().length < 5) return setError('Give a short reason, at least 5 characters.')
+    let body: Record<string, unknown>
+    if (question.type === 'NUMERICAL') {
+      const v = parseNumber(value)
+      const t = tolerance.trim() === '' ? 0 : parseNumber(tolerance)
+      if (v === null) return setError('Enter the correct value as a number.')
+      if (t === null || t < 0) return setError('Enter the tolerance as zero or a positive number.')
+      body = { numericValue: v, tolerance: t, reason: reason.trim() }
     } else {
-      const filled = options.filter((o) => o.text.trim())
-      if (filled.length < 2) return setError('Give at least two options.')
-      const correct = filled.flatMap((o, i) => (o.correct ? [i] : []))
       if (!correct.length) return setError('Mark the correct option.')
-      if (type === 'SINGLE_CHOICE' && correct.length > 1) return setError('Single choice takes exactly one correct option.')
-      input = { type, prompt: prompt.trim(), points: value, options: filled.map((o) => ({ text: o.text.trim() })), correctIndexes: correct, modelAnswer: '' }
+      body = { correctIndexes: question.options.flatMap((o, i) => (correct.includes(o.id) ? [i] : [])), reason: reason.trim() }
     }
-
     setSaving(true)
     setError('')
-    const failure = await onSave(input)
+    const res = await teacherApi.post<QuizKeyFixResultDTO>(`/api/teacher/quiz-questions/${question.id}/key`, body)
     setSaving(false)
-    if (failure) setError(failure)
+    if (!res.ok) return setError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.error)
+    onDone(res.data)
   }
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={question ? 'Edit question' : 'Add question'}
+      title="Correct the answer key"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button onClick={save} loading={saving}>
-            {question ? 'Save question' : 'Add question'}
+            Correct and rescore
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
+        <p className="text-[14px] leading-relaxed whitespace-pre-line">{question.prompt}</p>
+        {question.type === 'NUMERICAL' ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label={`Correct value${question.numeric?.unit ? ` (${question.numeric.unit})` : ''}`} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
+            <Input label="Tolerance (±)" inputMode="decimal" value={tolerance} onChange={(e) => setTolerance(e.target.value)} />
+          </div>
+        ) : (
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-[13px] font-medium">The correct {multiple ? 'options' : 'option'}</legend>
+            {question.options.map((o) => (
+              <Checkbox
+                key={o.id}
+                label={o.text}
+                checked={correct.includes(o.id)}
+                onChange={(e) => setCorrect((ids) => (multiple ? (e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id)) : e.target.checked ? [o.id] : []))}
+              />
+            ))}
+          </fieldset>
+        )}
+        <Textarea label="Reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} hint="Kept in the quiz’s history. Students see that their mark changed, not the reason." />
+        <p className="text-[12.5px] text-muted">Every handed-in attempt is rescored from what the student answered. Scores you overrode by hand stay as they are. The question’s wording and options do not change.</p>
+        {error && (
+          <p role="alert" className="flex items-center gap-1.5 text-[13px] text-danger">
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Copy one question into a subject's bank. */
+function SaveToBankDialog({
+  question,
+  subjects,
+  defaultSubjectId,
+  onClose,
+  onDone,
+}: {
+  question: QuizQuestionAuthoringDTO
+  subjects: Array<{ id: string; name: string }>
+  defaultSubjectId: string | null
+  onClose: () => void
+  onDone: (subjectName: string) => void
+}) {
+  const [subjectId, setSubjectId] = useState(defaultSubjectId && subjects.some((s) => s.id === defaultSubjectId) ? defaultSubjectId : (subjects[0]?.id ?? ''))
+  const [topic, setTopic] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    if (!subjectId) return setError('Choose a subject.')
+    setSaving(true)
+    setError('')
+    const res = await teacherApi.post<unknown>(`/api/teacher/quiz-questions/${question.id}/save-to-bank`, { subjectId, topic: topic.trim() })
+    setSaving(false)
+    if (!res.ok) return setError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.error)
+    onDone(subjects.find((s) => s.id === subjectId)?.name ?? 'subject')
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Save to a question bank"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={save} loading={saving} disabled={!subjects.length}>
+            Save a copy
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-[14px] leading-relaxed whitespace-pre-line">{question.prompt}</p>
+        {subjects.length === 0 ? (
+          <p className="text-[13px] text-muted">This course has no subjects linked to it, so there is no bank to save into. Link a subject to the course on the Subjects page first.</p>
+        ) : (
+          <>
+            <Select label="Subject" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+            <Input label="Topic" optional placeholder="For example: Fronts" value={topic} onChange={(e) => setTopic(e.target.value)} />
+            <p className="text-[12.5px] text-muted">The bank keeps a copy. Editing it there never changes this quiz.</p>
+          </>
+        )}
+        {error && (
+          <p role="alert" className="flex items-center gap-1.5 text-[13px] text-danger">
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+            {error}
+          </p>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+/** Pick questions from a subject's bank and copy them onto the end of this draft. */
+function FromBankDialog({ quizId, defaultSubjectId, onClose, onDone }: { quizId: string; defaultSubjectId: string | null; onClose: () => void; onDone: (quiz: TeacherQuizDetailDTO, added: number) => void }) {
+  const [subjectId, setSubjectId] = useState(defaultSubjectId ?? '')
+  const [bank, setBank] = useState<QuestionBankDTO | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [chosen, setChosen] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setBank(null)
+    setLoadError('')
+    teacherApi.get<QuestionBankDTO>(`/api/teacher/question-bank${subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : ''}`).then((res) => {
+      if (cancelled) return
+      if (!res.ok) return setLoadError(res.error)
+      setBank(res.data)
+      if (!subjectId && res.data.subjects[0]) setSubjectId(res.data.subjects[0].id)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [subjectId])
+
+  const items = bank && subjectId ? bank.items.filter((i) => i.subjectId === subjectId) : []
+
+  async function save() {
+    if (!chosen.length) return setError('Tick at least one question.')
+    setSaving(true)
+    setError('')
+    const res = await teacherApi.post<{ quiz: TeacherQuizDetailDTO; added: number }>(`/api/teacher/quizzes/${quizId}/questions/from-bank`, { bankIds: chosen })
+    setSaving(false)
+    if (!res.ok) return setError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.error)
+    onDone(res.data.quiz, res.data.added)
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Add from a question bank"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={save} loading={saving} disabled={!chosen.length}>
+            {chosen.length ? `Copy ${chosen.length} into the quiz` : 'Copy into the quiz'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {bank && bank.subjects.length > 0 && (
           <Select
-            label="Type"
-            value={type}
-            hint={QUESTION_TYPE_META[type].hint}
+            label="Subject"
+            value={subjectId}
             onChange={(e) => {
-              const next = e.target.value as QuizQuestionType
-              setType(next)
-              if (next === 'SINGLE_CHOICE') setOptions((rows) => rows.map((o, i) => ({ ...o, correct: o.correct && rows.findIndex((r) => r.correct) === i })))
+              setSubjectId(e.target.value)
+              setChosen([])
             }}
           >
-            {QUESTION_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {QUESTION_TYPE_META[t].label}
+            {bank.subjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.questionCount})
               </option>
             ))}
           </Select>
-          <Input label="Points" inputMode="numeric" value={points} onChange={(e) => setPoints(e.target.value)} />
-        </div>
-
-        <Textarea label={type === 'TRUE_FALSE' ? 'Statement' : 'Question'} rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} />
-
-        {type === 'TRUE_FALSE' && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-[13px] font-medium">The statement is</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <ChoiceCard name="truth" checked={truth === 'true'} onChange={() => setTruth('true')} title="True" />
-              <ChoiceCard name="truth" checked={truth === 'false'} onChange={() => setTruth('false')} title="False" />
-            </div>
-          </fieldset>
         )}
-
-        {isChoice && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-[13px] font-medium">Options, with the correct {type === 'MULTIPLE_CHOICE' ? 'ones' : 'one'} ticked</legend>
-            {options.map((o, i) => (
-              <div key={o.key} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toggleCorrect(o.key)}
-                  aria-pressed={o.correct}
-                  aria-label={`Option ${i + 1} is correct`}
-                  className={cx(
-                    'flex size-9 shrink-0 items-center justify-center border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-deep',
-                    type === 'SINGLE_CHOICE' ? 'rounded-full' : 'rounded-[2px]',
-                    o.correct ? 'border-[rgb(47_107_79/0.5)] bg-lime-soft text-lime-ink' : 'border-line-strong text-faint hover:text-muted',
-                  )}
-                >
-                  <Check className="size-4" strokeWidth={o.correct ? 3 : 2} aria-hidden />
-                </button>
-                <Input label={`Option ${i + 1}`} hideLabel placeholder={`Option ${i + 1}`} value={o.text} className="flex-1" onChange={(e) => setOptions((rows) => rows.map((r) => (r.key === o.key ? { ...r, text: e.target.value } : r)))} />
-                <IconButton aria-label={`Remove option ${i + 1}`} disabled={options.length <= 2} onClick={() => setOptions((rows) => rows.filter((r) => r.key !== o.key))}>
-                  <X className="size-4" aria-hidden />
-                </IconButton>
-              </div>
+        {loadError && (
+          <p role="alert" className="text-[13px] text-danger">
+            {loadError}
+          </p>
+        )}
+        {!bank && !loadError && <Skeleton className="h-32" />}
+        {bank && bank.subjects.length === 0 && <p className="text-[13px] text-muted">None of your courses has a subject linked yet, so there is no bank to copy from.</p>}
+        {bank && subjectId && items.length === 0 && (
+          <p className="text-[13px] text-muted">
+            This subject’s bank is empty. Add questions on the <Link to="/teach/question-bank" className="underline underline-offset-4">Question bank</Link> page, or save them from a quiz.
+          </p>
+        )}
+        {items.length > 0 && (
+          <ul className="flex max-h-[50vh] flex-col divide-y divide-line overflow-y-auto border border-line">
+            {items.map((item) => (
+              <li key={item.id} className="px-3 py-2">
+                <Checkbox
+                  checked={chosen.includes(item.id)}
+                  onChange={(e) => setChosen((ids) => (e.target.checked ? [...ids, item.id] : ids.filter((id) => id !== item.id)))}
+                  label={
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-[13.5px]">{item.prompt}</span>
+                      <span className="text-[11.5px] text-muted">
+                        {QUESTION_TYPE_META[item.type].label} · {item.points} {item.points === 1 ? 'pt' : 'pts'}
+                        {item.topic ? ` · ${item.topic}` : ''}
+                      </span>
+                    </span>
+                  }
+                />
+              </li>
             ))}
-            {options.length < 8 && (
-              <div>
-                <Button variant="ghost" size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={() => setOptions((rows) => [...rows, { key: ++optionKey, text: '', correct: false }])}>
-                  Add option
-                </Button>
-              </div>
-            )}
-            <p className="text-[12px] text-muted">Empty options are dropped when you save.</p>
-          </fieldset>
+          </ul>
         )}
-
-        {type === 'SHORT_ANSWER' && (
-          <Textarea label="Marking guide" optional rows={3} value={modelAnswer} onChange={(e) => setModelAnswer(e.target.value)} hint="Only you see this, next to each answer you mark." />
-        )}
-
+        <p className="text-[12.5px] text-muted">Questions are copied onto the end of the quiz. Editing them here never changes the bank.</p>
         {error && (
           <p role="alert" className="flex items-center gap-1.5 text-[13px] text-danger">
             <AlertCircle className="size-3.5 shrink-0" aria-hidden />

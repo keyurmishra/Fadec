@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { Button } from '../../components/Button'
-import { Badge, Card, EmptyState, Skeleton } from '../../components/ui'
+import { Badge, Card, Chip, EmptyState, Skeleton } from '../../components/ui'
 import type { StudentQuizStatus, StudentQuizSummaryDTO } from '../../contracts/quizzes'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { studentApi } from '../../lib/student-api'
@@ -38,7 +38,10 @@ export function StudentQuizzes() {
     }
   }, [reload])
 
-  const items = state.status === 'ready' ? state.items : []
+  const [subject, setSubject] = useState('ALL')
+  const all = state.status === 'ready' ? state.items : []
+  const subjects = [...new Map(all.filter((q) => q.subjectId).map((q) => [q.subjectId as string, q.subjectName ?? 'Subject'])).entries()]
+  const items = all.filter((q) => subject === 'ALL' || q.subjectId === subject)
 
   return (
     <div className="flex flex-col gap-8">
@@ -66,6 +69,19 @@ export function StudentQuizzes() {
       {state.status === 'error' && (
         <div role="alert" className="border border-[rgb(160_48_36/0.25)] bg-danger-soft px-4 py-3 text-[14px] text-danger">
           {state.error}
+        </div>
+      )}
+
+      {subjects.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label="Filter by subject">
+          <Chip active={subject === 'ALL'} onClick={() => setSubject('ALL')}>
+            All subjects
+          </Chip>
+          {subjects.map(([id, name]) => (
+            <Chip key={id} active={subject === id} onClick={() => setSubject(id)}>
+              {name}
+            </Chip>
+          ))}
         </div>
       )}
 
@@ -108,7 +124,10 @@ function QuizRow({ quiz }: { quiz: StudentQuizSummaryDTO }) {
         className="group flex flex-col gap-4 p-5 transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-deep md:flex-row md:items-center md:justify-between"
       >
         <div className="flex min-w-0 flex-col gap-2">
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">{quiz.courseTitle}</p>
+          <p className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
+            {quiz.courseTitle}
+            {quiz.subjectName ? ` · ${quiz.subjectName}` : ''}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-[17px] font-semibold tracking-[-0.005em]">{quiz.title}</h3>
             <Badge tone={status.tone}>{status.label}</Badge>
@@ -118,6 +137,7 @@ function QuizRow({ quiz }: { quiz: StudentQuizSummaryDTO }) {
             {quiz.status === 'SCHEDULED' ? `Opens ${dateTimeLabel(quiz.opensAt)}` : `Closes ${dateTimeLabel(quiz.closesAt)}`} · {quiz.questionCount} questions · {quiz.durationMinutes} min ·{' '}
             {left} of {quiz.attemptsAllowed} {quiz.attemptsAllowed === 1 ? 'attempt' : 'attempts'} left
           </p>
+          {quiz.lectureTitle && <p className="text-[12.5px] text-muted">With the lecture “{quiz.lectureTitle}”</p>}
         </div>
         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-fg">
           {quiz.hasOpenAttempt ? 'Resume' : 'Open'}
