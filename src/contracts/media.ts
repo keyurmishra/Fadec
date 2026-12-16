@@ -1,10 +1,12 @@
 /*
   Media contracts: assets, upload sessions, processing state, playback grants.
 
-  FADEC decision: uploads are direct-to-storage against a short-lived signed
-  session; bytes never pass through the app server (master PRD §5.8). The
-  demo may simulate steps 2–5, but the four states are real and are what the
-  UI binds to.
+  These shapes predate M8 and are not served yet. What M8 built is in
+  ./files: lecture resources and hand-ins of up to 25 MB are uploaded through
+  the Worker into a private R2 bucket, so each file's type and size are
+  checked before it is stored. Direct-to-storage upload sessions and playback
+  grants remain for hosted video, which waits for the product owner's
+  decision (master PRD §9, open decision 5).
 */
 import type { AuditStamp, Id, IsoDateTime } from './common'
 

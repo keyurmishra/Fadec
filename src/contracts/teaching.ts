@@ -8,6 +8,7 @@
   assigned to the requesting teacher.
 */
 import type { Id, IsoDateTime, MoneyDTO } from './common'
+import type { StoredFileDTO } from './files'
 import type { LatePolicy } from './assessment'
 import type { ChapterDTO, CourseStatus, InstructorSummaryDTO, LessonDTO, SectionDTO } from './catalog'
 import type { ClassSessionDTO } from './attendance'
@@ -73,10 +74,12 @@ export type LectureResourceDTO = {
   id: Id
   title: string
   kind: 'PDF' | 'SLIDES' | 'DATASET' | 'LINK' | 'OTHER'
-  /** Set for links; null for a file held in media storage. */
+  /** Set for links; null for a file held in storage. */
   externalUrl: string | null
   sizeBytes: number | null
   addedAt: IsoDateTime
+  /** The uploaded file, for a resource that is a file rather than a link. */
+  file: StoredFileDTO | null
 }
 
 /**
@@ -414,6 +417,8 @@ export type TeacherSubmissionDetailDTO = TeacherSubmissionSummaryDTO & {
   feedback: string
   gradedAt: IsoDateTime | null
   publishedAt: IsoDateTime | null
+  /** Files handed in with this attempt. */
+  files: StoredFileDTO[]
   /** Every mark change, newest first. Publication and withdrawal are entries too. */
   revisions: Array<{
     at: IsoDateTime

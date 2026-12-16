@@ -31,7 +31,7 @@ import type {
 } from '../contracts/teaching'
 import { ownsCourse, ownsCourses, publicCourses } from './courses'
 import { addChapter, addLesson, addSection, outlineFor } from './curriculum'
-import { lectureDetail } from './lectures'
+import { lectureDetail, RESOURCE_COLUMNS, RESOURCE_FILE_JOIN, resourceDTO, type ResourceFileRow } from './lectures'
 import { execute, newId, nowIso, query, queryOne, type Db } from './sql'
 
 type SubjectRow = {
@@ -707,12 +707,12 @@ async function publishedLectures(db: Db, ids: string[]): Promise<Map<string, Stu
        WHERE l.status = 'PUBLISHED' AND l.chapter_id IS NOT NULL AND l.id IN (${list})`,
       ...ids,
     ),
-    query<{ id: string; lesson_id: string; title: string; kind: StudentSubjectLectureDTO['resources'][number]['kind']; external_url: string; size_bytes: number | null; added_at: string }>(
+    query<ResourceFileRow & { lesson_id: string }>(
       db,
-      `SELECT id, lesson_id, title, kind, external_url, size_bytes, added_at
-       FROM lesson_resources
-       WHERE external_url IS NOT NULL AND lesson_id IN (${list})
-       ORDER BY position, id`,
+      `SELECT ${RESOURCE_COLUMNS}, r.lesson_id
+       FROM lesson_resources r ${RESOURCE_FILE_JOIN}
+       WHERE (r.external_url IS NOT NULL OR m.id IS NOT NULL) AND r.lesson_id IN (${list})
+       ORDER BY r.position, r.id`,
       ...ids,
     ),
   ])
@@ -727,7 +727,7 @@ async function publishedLectures(db: Db, ids: string[]): Promise<Map<string, Stu
       estimatedMinutes: lecture.estimated_minutes,
       resources: resources
         .filter((row) => row.lesson_id === lecture.id)
-        .map((row) => ({ id: row.id, title: row.title, kind: row.kind, externalUrl: row.external_url, sizeBytes: row.size_bytes, addedAt: row.added_at })),
+        .map((row) => resourceDTO(row, '/api/student/files')),
     })
   }
   return map

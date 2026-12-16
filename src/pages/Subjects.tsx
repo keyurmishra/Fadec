@@ -299,8 +299,8 @@ export function SubjectDetail() {
               )}
 
               <p className="text-[12px] text-muted">
-                Lectures here are published by your instructors. Draft lectures, unpublished subjects and lessons without a live lecture are never shown. Only
-                resources with a link are listed; hosted files appear once the media pipeline is connected.
+                Lectures here are published by your instructors. Draft lectures, unpublished subjects and lessons without a live lecture are never shown. Files
+                are listed by name here and downloaded from the lecture in the student portal.
               </p>
             </>
           )}

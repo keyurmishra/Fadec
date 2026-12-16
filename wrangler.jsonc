@@ -24,6 +24,14 @@
   // `wrangler d1 create fadec-staging` / `wrangler d1 create fadec-production`
   // and paste the real ids before migrating or deploying either environment.
   // The local `database_id` is only the name of the file under .wrangler/.
+  //
+  // Uploaded files (lecture resources, assignment hand-ins) live in an R2
+  // bucket bound as FILES, one bucket per environment. Locally the bucket is
+  // simulated under .wrangler/ and in memory for the tests, so no Cloudflare
+  // account is needed. Create the real ones with
+  // `wrangler r2 bucket create fadec-files-staging` and
+  // `wrangler r2 bucket create fadec-files-production`. The buckets stay
+  // private: files are only served through the Worker, after its checks.
   "vars": { "SEED_DEMO": "true" },
   "d1_databases": [
     {
@@ -33,6 +41,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "fadec-files-local" }],
   "env": {
     "staging": {
       "vars": { "SEED_DEMO": "true" },
@@ -43,7 +52,8 @@
           "database_id": "00000000-0000-0000-0000-000000000001",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "fadec-files-staging" }]
     },
     "production": {
       "vars": { "SEED_DEMO": "false" },
@@ -54,7 +64,8 @@
           "database_id": "00000000-0000-0000-0000-000000000002",
           "migrations_dir": "migrations"
         }
-      ]
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "fadec-files-production" }]
     }
   }
 }

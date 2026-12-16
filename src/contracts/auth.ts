@@ -168,6 +168,7 @@ export type AdminActionKind =
   | 'ATTENDANCE_CORRECTED'
   | 'ANNOUNCEMENT_PUBLISHED'
   | 'ANNOUNCEMENT_WITHDRAWN'
+  | 'FILES_PURGED'
 
 /** One row of the admin audit log. */
 export type AdminActionDTO = {

@@ -26,6 +26,7 @@ import type {
   TeacherSubmissionQueueDTO,
   TeacherSubmissionSummaryDTO,
 } from '../contracts/teaching'
+import { filesForSubmissions } from '../worker/files'
 import { execute, newId, nowIso, query, queryOne, type Db } from './sql'
 
 type AssignmentRow = {
@@ -241,6 +242,7 @@ export async function submissionDetail(db: Db, teacherId: string, submissionId: 
     feedback: row.feedback,
     gradedAt: row.graded_at,
     publishedAt: row.published_at,
+    files: (await filesForSubmissions(db, [row.id], '/api/teacher/files')).get(row.id) ?? [],
     revisions: revisions.map((r) => ({ at: r.at, action: r.action, previousScore: r.previous_score, newScore: r.new_score, reason: r.reason })),
   }
 }

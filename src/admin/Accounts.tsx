@@ -41,6 +41,7 @@ const ACTION_LABEL: Record<AdminActionDTO['action'], string> = {
   ATTENDANCE_CORRECTED: 'Corrected attendance',
   ANNOUNCEMENT_PUBLISHED: 'Published an announcement',
   ANNOUNCEMENT_WITHDRAWN: 'Withdrew an announcement',
+  FILES_PURGED: 'Purged removed files',
 }
 
 type Load<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; items: T[] }

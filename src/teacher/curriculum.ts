@@ -165,6 +165,7 @@ export async function deleteSection(db: Db, courseId: string, sectionId: string)
   if (!section) return false
 
   await db.batch([
+    db.prepare(`UPDATE media_assets SET removed_at = COALESCE(removed_at, ?2) WHERE id IN (SELECT media_asset_id FROM lesson_resources WHERE lesson_id IN (SELECT id FROM lessons WHERE section_id = ?1))`).bind(sectionId, new Date().toISOString()),
     db.prepare(`DELETE FROM lesson_resources WHERE lesson_id IN (SELECT id FROM lessons WHERE section_id = ?1)`).bind(sectionId),
     db.prepare(`DELETE FROM subject_lesson_lectures WHERE lecture_id IN (SELECT id FROM lessons WHERE section_id = ?1)`).bind(sectionId),
     db.prepare(`DELETE FROM lessons WHERE section_id = ?1`).bind(sectionId),
@@ -200,6 +201,7 @@ export async function deleteChapter(db: Db, courseId: string, chapterId: string)
   if (!chapter) return false
 
   await db.batch([
+    db.prepare(`UPDATE media_assets SET removed_at = COALESCE(removed_at, ?2) WHERE id IN (SELECT media_asset_id FROM lesson_resources WHERE lesson_id IN (SELECT id FROM lessons WHERE chapter_id = ?1))`).bind(chapterId, new Date().toISOString()),
     db.prepare(`DELETE FROM lesson_resources WHERE lesson_id IN (SELECT id FROM lessons WHERE chapter_id = ?1)`).bind(chapterId),
     db.prepare(`DELETE FROM subject_lesson_lectures WHERE lecture_id IN (SELECT id FROM lessons WHERE chapter_id = ?1)`).bind(chapterId),
     db.prepare(`DELETE FROM lessons WHERE chapter_id = ?1`).bind(chapterId),
@@ -294,6 +296,7 @@ export async function deleteLesson(db: Db, courseId: string, lessonId: string): 
   if (!row) return false
 
   await db.batch([
+    db.prepare(`UPDATE media_assets SET removed_at = COALESCE(removed_at, ?2) WHERE id IN (SELECT media_asset_id FROM lesson_resources WHERE lesson_id = ?1)`).bind(lessonId, new Date().toISOString()),
     db.prepare(`DELETE FROM lesson_resources WHERE lesson_id = ?1`).bind(lessonId),
     db.prepare(`DELETE FROM subject_lesson_lectures WHERE lecture_id = ?1`).bind(lessonId),
     db.prepare(`DELETE FROM lessons WHERE id = ?1`).bind(lessonId),
