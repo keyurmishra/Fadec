@@ -39,3 +39,8 @@ jobs:
 
       - name: Test
         run: bun run test
+
+      # The same files, applied by Wrangler itself to a fresh local D1 database:
+      # proves the migrations run cleanly from empty. Local only, no Cloudflare account.
+      - name: Apply migrations to an empty database
+        run: bun run db:reset:local --yes

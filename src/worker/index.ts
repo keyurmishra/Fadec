@@ -18,7 +18,7 @@ import {
   withdrawGrade,
   type AssignmentPatch,
 } from '../teacher/assignments'
-import { ensureDatabase } from '../teacher/db'
+import { DatabaseNotMigrated, demoEnabled, ensureDatabase } from '../teacher/db'
 import { apiError, apiNotFound, badJson, implausiblePath, invalid, serverError, unavailable } from './errors'
 import { assignmentsForStudent, MAX_ANSWER_LENGTH, saveAttempt, startAttempt, studentAssignment, submitAttempt } from '../teacher/student-assignments'
 import { addChapter, addLesson, addSection, deleteChapter, deleteLesson, deleteSection, move, outlineFor, publishValidation } from '../teacher/curriculum'
@@ -89,6 +89,13 @@ type Env = {
   STUDENT_SESSION_SECRET?: string
   /** HMAC key for the teacher session cookie. Read from .dev.vars locally, from a Worker secret in production. */
   TEACHER_SESSION_SECRET?: string
+  /**
+   * "true" writes the demo catalogue, students and teachers into this
+   * environment's database and accepts the demo teacher accounts. Set per
+   * environment in wrangler.jsonc: "true" for local and staging, "false" for
+   * production. Missing means off.
+   */
+  SEED_DEMO?: string
 }
 
 const app = new Hono<{ Bindings: Env }>()
@@ -114,16 +121,18 @@ app.onError((error, c) => {
   return serverError()
 })
 
-// Refuse ids no route could own, then create the tables and seed the catalogue
-// on the first request this isolate serves and reuse that result afterwards.
-// When storage itself is down the answer is 503, not a 500: nothing is wrong
-// with the request, and a retry may succeed.
+// Refuse ids no route could own, then check the database has been migrated and
+// seed demo data where this environment allows it, on the first request this
+// isolate serves, reusing that result afterwards. An unmigrated database or
+// storage being down both answer 503, not a 500: nothing is wrong with the
+// request. The cause goes to the log only.
 app.use('/api/*', async (c, next) => {
   if (implausiblePath(new URL(c.req.url).pathname)) return apiNotFound()
   try {
-    await ensureDatabase(c.env.DB)
+    await ensureDatabase(c.env.DB, { seedDemo: demoEnabled(c.env) })
   } catch (error) {
-    console.error('Database setup failed:', error)
+    if (error instanceof DatabaseNotMigrated) console.error(error.message)
+    else console.error('Database setup failed:', error)
     return unavailable()
   }
   await next()
@@ -206,13 +215,21 @@ const secureRequest = (c: { req: { url: string } }) => new URL(c.req.url).protoc
 
 type SessionRequest = { env: Env; req: { header: (name: string) => string | undefined; url: string } }
 
+/*
+  Teacher accounts are still the demo list in code (real accounts arrive with
+  the authentication milestone). Where demo data is off, as in production, the
+  list is empty: nobody can sign in as a demo teacher, and an old demo session
+  cookie no longer resolves to anyone.
+*/
+const demoTeachers = (env: Env) => (demoEnabled(env) ? TEACHERS : [])
+
 async function teacherFrom(c: SessionRequest) {
   const secret = c.env.TEACHER_SESSION_SECRET
   const value = cookieValue(c.req.header('cookie') ?? null, TEACHER_COOKIE)
   if (!secret || !value) return null
   const session = await verifyTeacherSession(secret, value)
   if (!session) return null
-  return TEACHERS.find((t) => t.teacherId === session.teacherId) ?? null
+  return demoTeachers(c.env).find((t) => t.teacherId === session.teacherId) ?? null
 }
 
 const noSession = () => apiError(401, 'Sign in to the teaching studio to continue.')
@@ -243,7 +260,7 @@ app.post('/api/teacher/signin', async (c) => {
   if (Object.keys(errors).length) return invalid(errors)
   const email = String(body.email).trim().toLowerCase()
   const teacherId = String(body.teacherId).trim().toUpperCase()
-  const teacher = TEACHERS.find((t) => t.email === email && t.teacherId === teacherId)
+  const teacher = demoTeachers(c.env).find((t) => t.email === email && t.teacherId === teacherId)
   // One message for both wrong-email and wrong-id: never confirm which failed.
   if (!teacher) return c.json({ error: 'Those details do not match a teacher account.' }, 401)
   const { value, expiresAt } = await createTeacherSession(secret, teacher.teacherId)
