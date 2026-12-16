@@ -13,6 +13,7 @@ import { cx } from '../lib/cx'
 import { fmtDate, mondayOf } from '../lib/format'
 import { img } from '../lib/images'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { DepartureBoard, MagneticAction, Ticker } from '../components/effects'
 
 const PILLAR_ICON = { video: Video, calendar: CalendarDays, user: UserRound, award: Award }
 
@@ -98,6 +99,9 @@ export function Home() {
           </ul>
         </Container>
       </section>
+
+      {/* subjects ticker: decorative, the subjects themselves are taught in the courses below */}
+      <Ticker items={['Meteorology', 'General Navigation', 'Radio Navigation', 'Instrument Navigation', 'Air Regulation']} className="border-b border-line" />
 
       {/* featured courses */}
       <section className="border-b border-line py-16 md:py-24">
@@ -206,9 +210,7 @@ export function Home() {
 
           <div className="flex flex-col justify-between gap-8 bg-fg p-6 text-[#f6f3ec] md:p-10">
             <div className="flex flex-col gap-4">
-              <p className="text-[10.5px] font-semibold tracking-[0.16em] text-[rgb(246_243_236/0.65)] uppercase">
-                January 2027 intake
-              </p>
+              <DepartureBoard text="Jan 2027 intake" color="#f6f3ec" fontSize={18} />
               <h2 className="font-display text-[32px] leading-[1.05] md:text-[40px]">
                 Applications close {fmtDate(firstDeadline, { day: 'numeric', month: 'long' })}
               </h2>
@@ -217,9 +219,11 @@ export function Home() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button to="/apply" variant="violet">
-                Start your application
-              </Button>
+              <MagneticAction>
+                <Button to="/apply" variant="violet">
+                  Start your application
+                </Button>
+              </MagneticAction>
               <Button to="/admissions" variant="secondary">
                 Fees and funding
               </Button>

@@ -13,6 +13,7 @@ import type { LinkEmailDTO } from '../contracts/email'
 import { authApi } from '../lib/auth-api'
 import { StudentCoursesModal } from './StudentCourses'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { AnimatedHeading } from '../components/effects'
 
 /*
   /admin/accounts: the academy office's list of accounts.
@@ -101,7 +102,7 @@ export function AdminAccounts() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Kicker>Academy admin</Kicker>
-          <h1 className="font-display text-[34px] leading-tight">Accounts</h1>
+          <h1 className="font-display text-[34px] leading-tight"><AnimatedHeading text="Accounts" /></h1>
           <p className="max-w-[60ch] text-[14px] text-muted">
             Create accounts for students, instructors and the office. Each person gets a one-time link to choose their own password.
           </p>

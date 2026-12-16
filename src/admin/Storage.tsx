@@ -9,6 +9,7 @@ import type { PurgeResultDTO, StorageSummaryDTO } from '../contracts/files'
 import { authApi } from '../lib/auth-api'
 import { formatBytes } from '../lib/upload'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { AnimatedFigure, AnimatedHeading } from '../components/effects'
 
 /*
   /admin/storage: what uploaded files take up, by course, from the stored byte
@@ -57,7 +58,7 @@ export function AdminStorage() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-display text-[32px] leading-tight">Storage</h1>
+        <h1 className="font-display text-[32px] leading-tight"><AnimatedHeading text="Storage" /></h1>
         <p className="max-w-[680px] text-[14px] text-muted">
           Files teachers add to lectures and students hand in with assignments. Each file can be up to {data ? data.limitBytesPerFile / 1024 / 1024 : 25} MB. Files are private: they are only served to people who may open them.
         </p>
@@ -95,7 +96,9 @@ export function AdminStorage() {
             ].map((t, i) => (
               <div key={t.label} className={`flex flex-col gap-1 px-5 py-4 ${i ? 'border-l border-line' : ''}`}>
                 <dt className="text-[12.5px] text-muted">{t.label}</dt>
-                <dd className="figures font-display text-[28px] leading-tight">{t.value}</dd>
+                <dd className="figures font-display text-[28px] leading-tight">
+                  <AnimatedFigure value={t.value} />
+                </dd>
                 <dd className="text-[12px] text-muted">{t.sub}</dd>
               </div>
             ))}

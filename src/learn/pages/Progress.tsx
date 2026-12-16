@@ -9,6 +9,7 @@ import type { StudentProgressDTO } from '../../contracts/attendance'
 import { ATTENDANCE_META, dayHeading, timeOf } from '../../lib/attendance-meta'
 import { studentApi } from '../../lib/student-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
+import { AnimatedHeading } from '../../components/effects'
 
 /*
   /learn/progress: the student's own attendance and performance, month by
@@ -42,7 +43,7 @@ export function StudentProgress() {
       <div className="flex flex-col gap-5 border-b border-line pb-6 md:flex-row md:items-end md:justify-between">
         <div className="flex max-w-[62ch] flex-col gap-2">
           <p className="text-[11px] font-semibold tracking-[0.16em] text-amber-ink uppercase">Progress</p>
-          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">How you are doing</h1>
+          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]"><AnimatedHeading text="How you are doing" /></h1>
           <p className="text-[14.5px] leading-relaxed text-muted">Your attendance, marks, quiz results and completed lectures, month by month. Late counts as attended; excused absences are left out.</p>
         </div>
         {data && data.courses.length > 1 && (

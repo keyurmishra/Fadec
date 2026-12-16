@@ -13,6 +13,7 @@ import { COURSE_LEVELS, type AdminCourseDetailDTO, type AdminCourseDTO, type Adm
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { COURSE_STATUS_LABEL, COURSE_STATUS_TONE, LEVEL_LABEL } from './labels'
+import { AnimatedHeading } from '../components/effects'
 
 /*
   /admin/courses: every course, who teaches it and how many are enrolled. The
@@ -46,7 +47,7 @@ export function AdminCourses() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2">
           <Kicker>Academy admin</Kicker>
-          <h1 className="font-display text-[34px] leading-tight">Courses</h1>
+          <h1 className="font-display text-[34px] leading-tight"><AnimatedHeading text="Courses" /></h1>
           <p className="max-w-[64ch] text-[14px] text-muted">
             Create courses, choose who teaches them and enrol students. The instructor builds the curriculum and publishes it from the teaching studio.
           </p>

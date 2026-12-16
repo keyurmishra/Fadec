@@ -16,6 +16,7 @@ import { fmtDate } from '../lib/format'
 import { useStore } from '../lib/store'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { validateRsvp } from '../shared/validation'
+import { DepartureBoard } from '../components/effects'
 
 export function Events() {
   useDocumentTitle('Events')
@@ -51,7 +52,9 @@ export function Events() {
   return (
     <>
       <Header />
-      <PageIntro kicker="Briefings" title="Open days, tasters and Q&As" body="Every event is live online and free. Sit in on a real ground-school briefing, meet the captains who teach it, and ask anything." meta="All times GMT" />
+      <PageIntro kicker="Briefings" title="Open days, tasters and Q&As" body="Every event is live online and free. Sit in on a real ground-school briefing, meet the captains who teach it, and ask anything." meta="All times GMT">
+        <DepartureBoard text={`${EVENTS.length} events · free · live online`} className="text-amber-ink" fontSize={20} />
+      </PageIntro>
       <section className="pb-24">
         <Container className="flex flex-col gap-8">
           <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Event type">

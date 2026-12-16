@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Container } from './ui'
+import { AnimatedHeading } from './effects'
 
 /*
   The masthead that opens every inner page. Same construction as the home
@@ -22,7 +23,7 @@ export function PageIntro({ kicker, title, body, children, meta }: { kicker?: st
             {meta && <span className="hidden sm:block">{meta}</span>}
           </div>
         )}
-        <h1 className="max-w-[820px] font-display text-[40px] leading-[1.02] tracking-[-0.015em] text-balance md:text-[64px]">{title}</h1>
+        <h1 className="max-w-[820px] font-display text-[40px] leading-[1.02] tracking-[-0.015em] text-balance md:text-[64px]">{typeof title === 'string' ? <AnimatedHeading text={title} /> : title}</h1>
         {body && <p className="max-w-[600px] text-[16.5px] leading-relaxed text-muted text-pretty">{body}</p>}
         {children}
       </Container>
