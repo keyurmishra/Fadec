@@ -1,9 +1,8 @@
 import { Hono } from 'hono'
 
 import type { LatePolicy } from '../contracts/assessment'
-import type { StudentIdentityDTO } from '../contracts/learning'
 import { EVENTS, PROGRAMMES } from '../content'
-import { validateApplication, validateEmailOnly, validateRsvp, validateSignIn, validateTeacherSignIn, type FieldErrors } from '../shared/validation'
+import { validateApplication, validateEmailOnly, validateRsvp, type FieldErrors } from '../shared/validation'
 import {
   assignmentDetail,
   assignmentsForTeacher,
@@ -24,7 +23,6 @@ import { assignmentsForStudent, MAX_ANSWER_LENGTH, saveAttempt, startAttempt, st
 import { addChapter, addLesson, addSection, deleteChapter, deleteLesson, deleteSection, move, outlineFor, publishValidation } from '../teacher/curriculum'
 import { courseForTeacher, coursesForTeacher, setCourseStatus } from '../teacher/courses'
 import { dashboardForTeacher } from '../teacher/dashboard'
-import { TEACHERS } from '../teacher/fixtures'
 import {
   addLectureResource,
   applyLecturePatch,
@@ -54,7 +52,6 @@ import {
   updateTopic,
   type SubjectPatch,
 } from '../teacher/subjects'
-import { studentById, studentForSignIn } from '../teacher/students'
 import {
   addQuestion,
   attemptDetail as quizAttemptDetail,
@@ -75,41 +72,20 @@ import {
 } from '../teacher/quizzes'
 import { quizzesForStudent, saveQuizAnswer, startQuizAttempt, studentAttempt, studentQuiz, submitQuizAttempt } from '../teacher/student-quizzes'
 import type { QuizReleasePolicy } from '../contracts/quizzes'
-import { clearedStudentCookie, createStudentSession, studentCookie, STUDENT_COOKIE, verifyStudentSession } from './student-session'
-import { clearedTeacherCookie, createTeacherSession, teacherCookie, TEACHER_COOKIE, verifyTeacherSession } from './teacher-session'
+import { admin } from './auth/admin-routes'
+import { studentFrom, teacherFrom } from './auth/identity'
+import { clientIp, FORM_IP, record, retryAfter } from './auth/rate-limit'
+import { auth } from './auth/routes'
+import type { Env } from './env'
+import { readBody } from './http'
 
 // The Worker in front of the static site. Every form posts here and each route
-// validates its input with the same rules the browser uses. Applications,
-// RSVPs and the student session are still kept in localStorage; the teaching
-// studio writes its courses, curricula, lectures and subjects to D1.
-type Env = {
-  ASSETS: Fetcher
-  DB: D1Database
-  /** HMAC key for the student session cookie. Read from .dev.vars locally, from a Worker secret in production. */
-  STUDENT_SESSION_SECRET?: string
-  /** HMAC key for the teacher session cookie. Read from .dev.vars locally, from a Worker secret in production. */
-  TEACHER_SESSION_SECRET?: string
-  /**
-   * "true" writes the demo catalogue, students and teachers into this
-   * environment's database and accepts the demo teacher accounts. Set per
-   * environment in wrangler.jsonc: "true" for local and staging, "false" for
-   * production. Missing means off.
-   */
-  SEED_DEMO?: string
-}
-
+// validates its input with the same rules the browser uses. Accounts, sessions,
+// courses, curricula, lectures, subjects, assignments and quizzes live in D1.
+// Applications and RSVPs are validated and answered but not yet stored (M3).
 const app = new Hono<{ Bindings: Env }>()
 
 const reference = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
-
-async function readBody(req: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const body = await req.json()
-    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
 
 /*
   Anything a route did not expect: a D1 failure, a bug, a malformed stored row.
@@ -138,6 +114,51 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
+/*
+  Requests that change something must come from FADEC's own pages. SameSite=Lax
+  already keeps the session cookie off cross-site form posts; this also refuses
+  any cross-site write a browser labels as such, whatever the content type.
+  Clients that send neither header (curl, the tests) are not browsers and carry
+  no ambient cookie to abuse.
+*/
+app.use('/api/*', async (c, next) => {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
+    const origin = c.req.header('origin')
+    const site = c.req.header('sec-fetch-site')
+    const foreignOrigin = origin !== undefined && origin !== 'null' && safeHost(origin) !== new URL(c.req.url).host
+    if (site === 'cross-site' || foreignOrigin || origin === 'null') return apiError(403, 'Cross-site requests are not accepted.')
+  }
+  await next()
+})
+
+function safeHost(origin: string): string | null {
+  try {
+    return new URL(origin).host
+  } catch {
+    return null
+  }
+}
+
+/*
+  Public forms: at most FORM_IP.max submissions per IP in the window, counted
+  whether or not they validate, so the endpoints cannot be used to hammer D1 or
+  to flood the academy once submissions are stored.
+*/
+async function formLimit(c: { env: Env; req: { header: (n: string) => string | undefined } }): Promise<Response | null> {
+  const ip = clientIp((name) => c.req.header(name))
+  const wait = await retryAfter(c.env.DB, FORM_IP, ip)
+  if (wait) {
+    const res = apiError(429, `Too many submissions from this connection. Try again in ${Math.ceil(wait / 60)} minutes.`)
+    res.headers.set('retry-after', String(wait))
+    return res
+  }
+  await record(c.env.DB, FORM_IP, ip)
+  return null
+}
+
+app.route('/api/auth', auth)
+app.route('/api/admin', admin)
+
 app.get('/api/health', (c) => c.json({ ok: true }))
 
 /** Course list for other clients: summary fields and open intakes. */
@@ -159,6 +180,8 @@ app.get('/api/events', (c) => c.json({ events: EVENTS.map(({ id, title, type, da
 
 /** Application: the full draft from /apply → { ref }. */
 app.post('/api/applications', async (c) => {
+  const limited = await formLimit(c)
+  if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
   const errors = validateApplication(body)
@@ -168,6 +191,8 @@ app.post('/api/applications', async (c) => {
 
 /** Event RSVP: { event, name, email } → { ref }. */
 app.post('/api/rsvp', async (c) => {
+  const limited = await formLimit(c)
+  if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
   const errors = validateRsvp(body)
@@ -175,17 +200,10 @@ app.post('/api/rsvp', async (c) => {
   return c.json({ ok: true, ref: reference('RSVP') }, 201)
 })
 
-/** Student hub sign-in on this device: { email, studentId }. Replace with real auth. */
-app.post('/api/signin', async (c) => {
-  const body = await readBody(c.req.raw)
-  if (!body) return badJson()
-  const errors = validateSignIn(body)
-  if (Object.keys(errors).length) return invalid(errors)
-  return c.json({ ok: true, email: String(body.email).trim().toLowerCase(), studentId: String(body.studentId).trim().toUpperCase() })
-})
-
 /** Newsletter: { email }. */
 app.post('/api/subscribe', async (c) => {
+  const limited = await formLimit(c)
+  if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
   const errors = validateEmailOnly(body)
@@ -195,83 +213,15 @@ app.post('/api/subscribe', async (c) => {
 
 /* -------------------------- teaching studio ---------------------------- */
 
-function cookieValue(header: string | null, name: string): string | null {
-  if (!header) return null
-  for (const part of header.split(';')) {
-    const [k, ...rest] = part.trim().split('=')
-    if (k === name) return decodeURIComponent(rest.join('='))
-  }
-  return null
-}
-
 /*
-  Both portals use signed session cookies (see session-cookie.ts), so a tampered
-  id, an expired session and a cookie naming an account that no longer exists
-  all fail here and answer 401 instead of being trusted. A deployment without
-  the matching secret signs nobody in. `Secure` is added only on https so
-  loopback development still works.
+  Every studio route takes its teacher from the signed-in account (see
+  auth/identity.ts): an account without the TEACHER role, or without a linked
+  teaching profile, is not a teacher here and gets 401.
 */
-const secureRequest = (c: { req: { url: string } }) => new URL(c.req.url).protocol === 'https:'
-
-type SessionRequest = { env: Env; req: { header: (name: string) => string | undefined; url: string } }
-
-/*
-  Teacher accounts are still the demo list in code (real accounts arrive with
-  the authentication milestone). Where demo data is off, as in production, the
-  list is empty: nobody can sign in as a demo teacher, and an old demo session
-  cookie no longer resolves to anyone.
-*/
-const demoTeachers = (env: Env) => (demoEnabled(env) ? TEACHERS : [])
-
-async function teacherFrom(c: SessionRequest) {
-  const secret = c.env.TEACHER_SESSION_SECRET
-  const value = cookieValue(c.req.header('cookie') ?? null, TEACHER_COOKIE)
-  if (!secret || !value) return null
-  const session = await verifyTeacherSession(secret, value)
-  if (!session) return null
-  return demoTeachers(c.env).find((t) => t.teacherId === session.teacherId) ?? null
-}
-
 const noSession = () => apiError(401, 'Sign in to the teaching studio to continue.')
 const notYours = () => apiError(404, 'That course could not be found.')
 
-type StudentRequest = SessionRequest
-
-async function studentFrom(c: StudentRequest): Promise<StudentIdentityDTO | null> {
-  const secret = c.env.STUDENT_SESSION_SECRET
-  const value = cookieValue(c.req.header('cookie') ?? null, STUDENT_COOKIE)
-  if (!secret || !value) return null
-  const session = await verifyStudentSession(secret, value)
-  if (!session) return null
-  return studentById(c.env.DB, session.studentId)
-}
-
 const noStudentSession = () => apiError(401, 'Sign in to the student portal to continue.')
-
-app.post('/api/teacher/signin', async (c) => {
-  const secret = c.env.TEACHER_SESSION_SECRET
-  if (!secret) {
-    console.error('TEACHER_SESSION_SECRET is not set: copy .dev.vars.example to .dev.vars locally, or run `wrangler secret put TEACHER_SESSION_SECRET`.')
-    return c.json({ error: 'Teacher sessions are not configured on this deployment.' }, 503)
-  }
-  const body = await readBody(c.req.raw)
-  if (!body) return badJson()
-  const errors = validateTeacherSignIn(body)
-  if (Object.keys(errors).length) return invalid(errors)
-  const email = String(body.email).trim().toLowerCase()
-  const teacherId = String(body.teacherId).trim().toUpperCase()
-  const teacher = demoTeachers(c.env).find((t) => t.email === email && t.teacherId === teacherId)
-  // One message for both wrong-email and wrong-id: never confirm which failed.
-  if (!teacher) return c.json({ error: 'Those details do not match a teacher account.' }, 401)
-  const { value, expiresAt } = await createTeacherSession(secret, teacher.teacherId)
-  c.header('set-cookie', teacherCookie(value, secureRequest(c)))
-  return c.json({ ...teacher, demo: true, expiresAt: new Date(expiresAt).toISOString() })
-})
-
-app.post('/api/teacher/signout', (c) => {
-  c.header('set-cookie', clearedTeacherCookie(secureRequest(c)))
-  return c.json({ ok: true })
-})
 
 app.get('/api/teacher/me', async (c) => {
   const teacher = await teacherFrom(c)
@@ -283,9 +233,7 @@ app.get('/api/teacher/me', async (c) => {
 app.get('/api/teacher/dashboard', async (c) => {
   const teacher = await teacherFrom(c)
   if (!teacher) return noSession()
-  const dashboard = await dashboardForTeacher(c.env.DB, teacher.teacherId)
-  if (!dashboard) return c.json({ error: 'No courses are assigned to this account yet.' }, { status: 404 })
-  return c.json(dashboard)
+  return c.json(await dashboardForTeacher(c.env.DB, teacher))
 })
 
 app.get('/api/teacher/courses', async (c) => {
@@ -1360,37 +1308,12 @@ app.put('/api/teacher/quiz-attempts/:attemptId/answers/:questionId', async (c) =
 /* ---------------------------- student portal ---------------------------- */
 
 /*
-  Identity only, for now: signing in and out, and who the caller is. Every later
-  student route takes its account from this session, so a student id never comes
-  from the client. Unauthenticated calls answer 401 like the studio; a resource
-  outside the student's own enrolments will answer 404 rather than 403, which is
-  the ownership rule the studio uses too.
+  Signing in and out happens at /api/auth. Every student route takes its
+  student from the signed-in account, so a student id never comes from the
+  client. Unauthenticated calls answer 401 like the studio; a resource outside
+  the student's own enrolments answers 404 rather than 403, which is the
+  ownership rule the studio uses too.
 */
-app.post('/api/student/signin', async (c) => {
-  const secret = c.env.STUDENT_SESSION_SECRET
-  if (!secret) return c.json({ error: 'Student sessions are not configured on this deployment.' }, 503)
-
-  const body = await readBody(c.req.raw)
-  if (!body) return badJson()
-  const errors = validateSignIn(body)
-  if (Object.keys(errors).length) return invalid(errors)
-
-  const student = await studentForSignIn(c.env.DB, String(body.email).trim().toLowerCase(), String(body.studentId).trim().toUpperCase())
-  // One message for both a wrong email and a wrong number: never confirm which failed.
-  if (!student) return c.json({ error: 'Those details do not match a student account.' }, 401)
-
-  const { value, expiresAt } = await createStudentSession(secret, student.id)
-  c.header('cache-control', 'no-store')
-  c.header('set-cookie', studentCookie(value, secureRequest(c)))
-  return c.json({ ...student, demo: true, expiresAt: new Date(expiresAt).toISOString() })
-})
-
-app.post('/api/student/signout', (c) => {
-  c.header('cache-control', 'no-store')
-  c.header('set-cookie', clearedStudentCookie(secureRequest(c)))
-  return c.json({ ok: true })
-})
-
 app.get('/api/student/me', async (c) => {
   const student = await studentFrom(c)
   if (!student) return noStudentSession()

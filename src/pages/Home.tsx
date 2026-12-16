@@ -143,8 +143,8 @@ export function Home() {
                   </li>
                 ))}
               </ul>
-              <Button to="/dashboard" className="mt-1 self-start" iconRight={<ArrowRight className="size-4" aria-hidden />}>
-                Open the demo hub
+              <Button to="/learn" className="mt-1 self-start" iconRight={<ArrowRight className="size-4" aria-hidden />}>
+                Open the student portal
               </Button>
             </div>
             <div className="border border-line bg-bg p-4">

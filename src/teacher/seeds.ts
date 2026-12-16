@@ -17,6 +17,7 @@ import type { TeacherIdentityDTO } from '../contracts/teaching'
 import { seedAssessment } from './assessment-seed'
 import { insertAll } from './sql'
 import { seedStudents } from './student-seed'
+import { seedAccounts } from './account-seed'
 
 /** Bump only when the seed rows themselves change shape. */
 const SEED_VERSION = '1'
@@ -416,11 +417,12 @@ type SeedLesson = {
  * written in the same batch as the rows, so an interrupted seed simply runs
  * again; each insert is INSERT OR IGNORE, so a partial retry is safe.
  */
-/** Catalogue, then the people on it, then the assignments that hang off it. */
+/** Catalogue, then the people on it, then the assignments that hang off it, then the demo accounts. */
 export async function seedDatabase(db: D1Database): Promise<void> {
   await seedCatalogue(db)
   await seedStudents(db)
   await seedAssessment(db)
+  await seedAccounts(db)
 }
 
 async function seedCatalogue(db: D1Database): Promise<void> {

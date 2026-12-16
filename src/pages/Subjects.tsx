@@ -100,7 +100,7 @@ export function Subjects() {
               icon={<Layers className="size-6" aria-hidden />}
               title="No subjects published yet"
               body="As soon as a subject is published, and has at least one published lecture, it appears here."
-              action={<Button to="/dashboard">Back to the student hub</Button>}
+              action={<Button to="/">Back to the home page</Button>}
             />
           )}
 

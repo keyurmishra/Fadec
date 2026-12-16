@@ -5,7 +5,6 @@ import { NavLink, useLocation } from 'react-router'
 
 import { NAV } from '../content'
 import { cx } from '../lib/cx'
-import { useStore } from '../lib/store'
 import { useFocusTrap } from '../lib/useFocusTrap'
 import { Button, IconButton } from './Button'
 import { Logo } from './Logo'
@@ -16,7 +15,6 @@ import { Logo } from './Logo'
 */
 export function Header({ overlay = false }: { overlay?: boolean }) {
   const [open, setOpen] = useState(false)
-  const { student } = useStore()
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
 
@@ -50,8 +48,8 @@ export function Header({ overlay = false }: { overlay?: boolean }) {
 
         <div className="flex items-center gap-2">
           <div className="hidden items-center gap-2 sm:flex">
-            <Button to="/dashboard" variant="ghost" size="sm">
-              {student ? 'My hub' : 'Log in'}
+            <Button to="/signin" variant="ghost" size="sm">
+              Log in
             </Button>
             <Button to="/apply" variant="primary" size="sm">
               Apply now
@@ -69,7 +67,6 @@ export function Header({ overlay = false }: { overlay?: boolean }) {
 
 function Drawer({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const { student } = useStore()
   useFocusTrap(ref, true, onClose)
   return (
     <div className="fixed inset-0 z-[70] lg:hidden">
@@ -112,8 +109,8 @@ function Drawer({ onClose }: { onClose: () => void }) {
           </ul>
         </nav>
         <div className="mt-auto flex flex-col gap-2">
-          <Button to="/dashboard" variant="secondary" size="lg">
-            {student ? 'My hub' : 'Log in'}
+          <Button to="/signin" variant="secondary" size="lg">
+            Log in
           </Button>
           <Button to="/apply" variant="primary" size="lg">
             Apply now

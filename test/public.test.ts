@@ -69,14 +69,17 @@ describe('public API', () => {
     expect(unknown.json.fieldErrors.event).toBe('Choose an event.')
   })
 
-  it('normalises the device sign-in', async () => {
-    const res = await call('/api/signin', { body: { email: '  Ada@Example.COM ', studentId: 'cpl-24-01873' } })
-    expect(res.status).toBe(200)
-    expect(res.json).toEqual({ ok: true, email: 'ada@example.com', studentId: 'CPL-24-01873' })
-
-    const bad = await call('/api/signin', { body: { email: 'ada@example.com', studentId: '123' } })
-    expect(bad.status).toBe(422)
-    expect(bad.json.fieldErrors).toHaveProperty('studentId')
+  it('limits public form submissions per connection', async () => {
+    const ip = '203.0.113.77'
+    const statuses: number[] = []
+    for (let i = 0; i < 11; i += 1) statuses.push((await call('/api/subscribe', { body: { email: `reader${i}@example.com` }, ip })).status)
+    expect(statuses.slice(0, 10).every((s) => s === 200)).toBe(true)
+    const limited = await call('/api/rsvp', { body: {}, ip })
+    expect(limited.status).toBe(429)
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(limited.json).toEqual({ error: expect.stringMatching(/Too many submissions/) })
+    // Another connection is unaffected.
+    expect((await call('/api/subscribe', { body: { email: 'other@example.com' } })).status).toBe(200)
   })
 
   it('answers unknown API paths with a JSON 404', async () => {

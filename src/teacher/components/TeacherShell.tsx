@@ -1,14 +1,15 @@
 import { GraduationCap, LogOut, Menu, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { Button, IconButton } from '../../components/Button'
 import { Logo } from '../../components/Logo'
 import { Skeleton } from '../../components/ui'
 import { useToast } from '../../components/Toast'
 import { cx } from '../../lib/cx'
-import { useStore, type TeacherSession } from '../../lib/store'
+import type { TeacherIdentityDTO } from '../../contracts/teaching'
+import { signOut } from '../../lib/auth-api'
 import { teacherApi } from '../../lib/teacher-api'
 import { useFocusTrap } from '../../lib/useFocusTrap'
 import { TEACHER_NAV } from '../nav'
@@ -18,39 +19,39 @@ import { TEACHER_NAV } from '../nav'
   and a top bar that carries the signed-in teacher. Marketing chrome (Header,
   Footer) is not rendered under /teach.
 
-  The guard here is a convenience redirect. Every /api/teacher request is
-  re-authorised by the Worker from the session cookie.
-
-  The browser copy of the session is only a cache: the cookie can expire while
-  localStorage still holds a teacher. So the guard asks the Worker once per app
-  load and, if the cookie is gone, clears the cache and redirects instead of
-  letting every screen render 401 errors.
+  The guard asks the Worker who the teacher is (GET /api/teacher/me) and
+  renders from that answer: there is no browser copy of the session. It is a
+  convenience redirect; every /api/teacher request is re-authorised from the
+  session cookie anyway.
 */
+const TeacherContext = createContext<TeacherIdentityDTO | null>(null)
+
+/** The signed-in teacher, available to every page under the shell. */
+export function useTeacherIdentity(): TeacherIdentityDTO {
+  const teacher = useContext(TeacherContext)
+  if (!teacher) throw new Error('useTeacherIdentity must be used inside RequireTeacher')
+  return teacher
+}
+
+type Gate = { status: 'pending' } | { status: 'ready'; teacher: TeacherIdentityDTO } | { status: 'signed-out' }
+
 export function RequireTeacher({ children }: { children: ReactNode }) {
-  const { session, signOut } = useStore()
-  const [verified, setVerified] = useState<'pending' | 'ok' | 'expired'>('pending')
-  const isTeacher = session?.role === 'TEACHER'
+  const [gate, setGate] = useState<Gate>({ status: 'pending' })
 
   useEffect(() => {
-    if (!isTeacher) return
     let cancelled = false
-    teacherApi.get<unknown>('/api/teacher/me').then((res) => {
+    teacherApi.get<TeacherIdentityDTO>('/api/teacher/me').then((res) => {
       if (cancelled) return
-      if (res.ok) {
-        setVerified('ok')
-        return
-      }
-      setVerified('expired')
-      signOut()
+      setGate(res.ok ? { status: 'ready', teacher: res.data } : { status: 'signed-out' })
     })
     return () => {
       cancelled = true
     }
-  }, [isTeacher, signOut])
+  }, [])
 
-  if (!isTeacher || verified === 'expired') return <Navigate to="/teach/signin" replace />
+  if (gate.status === 'signed-out') return <Navigate to="/teach/signin" replace />
 
-  if (verified === 'pending') {
+  if (gate.status === 'pending') {
     return (
       <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-5 py-10 md:px-8" role="status" aria-label="Checking your teaching session">
         <Skeleton className="h-8 w-56" />
@@ -59,16 +60,14 @@ export function RequireTeacher({ children }: { children: ReactNode }) {
     )
   }
 
-  return <>{children}</>
+  return <TeacherContext.Provider value={gate.teacher}>{children}</TeacherContext.Provider>
 }
 
 export function TeacherShell() {
-  const { session } = useStore()
+  const teacher = useTeacherIdentity()
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => setOpen(false), [pathname])
-
-  const teacher = session?.role === 'TEACHER' ? session : null
 
   return (
     <div className="min-h-screen bg-bg">
@@ -88,7 +87,7 @@ export function TeacherShell() {
   )
 }
 
-function SidebarContent({ teacher, onNavigate }: { teacher: TeacherSession | null; onNavigate?: () => void }) {
+function SidebarContent({ teacher, onNavigate }: { teacher: TeacherIdentityDTO; onNavigate?: () => void }) {
   return (
     <>
       <div className="flex h-20 shrink-0 items-center border-b border-line px-5">
@@ -133,29 +132,27 @@ function SidebarContent({ teacher, onNavigate }: { teacher: TeacherSession | nul
       </nav>
 
       <div className="mt-auto border-t border-line px-5 py-4">
-        <p className="text-[12px] text-muted">{teacher?.department ?? 'Teaching'}</p>
-        <p className="truncate text-[13px] font-medium">{teacher?.name ?? 'Teacher'}</p>
+        <p className="text-[12px] text-muted">{teacher.department}</p>
+        <p className="truncate text-[13px] font-medium">{teacher.name}</p>
       </div>
     </>
   )
 }
 
-function TopBar({ teacher, onMenu }: { teacher: TeacherSession | null; onMenu: () => void }) {
-  const { signOut } = useStore()
+function TopBar({ teacher, onMenu }: { teacher: TeacherIdentityDTO; onMenu: () => void }) {
   const toast = useToast()
   const navigate = useNavigate()
   const [leaving, setLeaving] = useState(false)
 
   async function leave() {
     setLeaving(true)
-    await teacherApi.post('/api/teacher/signout', {})
+    await signOut()
     setLeaving(false)
-    signOut()
     toast('Signed out of the teaching studio')
     navigate('/teach/signin')
   }
 
-  const initials = (teacher?.name ?? 'T')
+  const initials = teacher.name
     .replace(/^(Capt|Dr|Prof)\.?\s+/i, '')
     .split(' ')
     .slice(0, 2)
@@ -173,7 +170,9 @@ function TopBar({ teacher, onMenu }: { teacher: TeacherSession | null; onMenu: (
           <span className="hidden text-[11px] font-semibold tracking-[0.16em] text-muted uppercase sm:inline">FADEC · Teaching</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="hidden max-w-[220px] truncate text-[13px] text-muted md:inline">{teacher?.name}</span>
+          <Link to="/account" className="hidden max-w-[220px] truncate text-[13px] text-muted hover:text-fg md:inline">
+            {teacher.name}
+          </Link>
           <span aria-hidden className="flex size-9 items-center justify-center rounded-full border border-line bg-surface-2 text-[11.5px] font-semibold tracking-[0.04em]">
             {initials}
           </span>
@@ -186,7 +185,7 @@ function TopBar({ teacher, onMenu }: { teacher: TeacherSession | null; onMenu: (
   )
 }
 
-function MobileDrawer({ teacher, onClose }: { teacher: TeacherSession | null; onClose: () => void }) {
+function MobileDrawer({ teacher, onClose }: { teacher: TeacherIdentityDTO; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useFocusTrap(ref, true, onClose)
   return (

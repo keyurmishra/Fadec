@@ -3,25 +3,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { EMPTY_DRAFT, type ApplicationDraft } from '../shared/validation'
 
 /*
-  Everything this device remembers lives under one key: who is signed in (a
-  student workspace or a teaching workspace), submitted applications and the
-  draft, event RSVPs, shortlisted courses and ticked assignments.
+  What this device remembers for the public site, under one key: the
+  application draft and submitted references, event RSVPs, shortlisted courses
+  and ticked items.
 
-  v2 adds a role to the session so the student hub and the teaching studio can
-  coexist. A v1 session migrates on first load, so existing student data and
-  drafts survive. The Worker still decides what any teaching request may read —
-  this state is only what the browser shows.
+  Who is signed in is never kept here. Sessions are HttpOnly cookies the
+  browser cannot read, and every portal asks the Worker (GET /api/auth/session
+  or its /me route) instead. A `session` left behind by the old demo sign-in is
+  dropped on the next save.
 */
 
 export type Application = { ref: string; programme: string; cohort: string; name: string; email: string; submittedAt: number }
 export type Rsvp = { ref: string; event: string; name: string; email: string }
 
-export type StudentSession = { role: 'STUDENT'; userId: string; name: string; email: string; studentId: string }
-export type TeacherSession = { role: 'TEACHER'; userId: string; name: string; email: string; teacherId: string; department: string }
-export type Session = StudentSession | TeacherSession
-
 type State = {
-  session: Session | null
   applications: Application[]
   draft: ApplicationDraft
   draftStep: number
@@ -32,23 +27,18 @@ type State = {
 
 const KEY = 'fadec:v2'
 const LEGACY_KEY = 'fadec:v1'
-const EMPTY: State = { session: null, applications: [], draft: EMPTY_DRAFT, draftStep: 0, rsvps: [], shortlist: [], done: [] }
+const EMPTY: State = { applications: [], draft: EMPTY_DRAFT, draftStep: 0, rsvps: [], shortlist: [], done: [] }
 
 const arr = <T,>(v: unknown, fallback: T[] = []): T[] => (Array.isArray(v) ? (v as T[]) : fallback)
 
-type LegacyStudent = { email: string; studentId: string }
-type StoredState = Partial<Omit<State, 'session'>> & { session?: Session | null; student?: LegacyStudent | null }
+type StoredState = Partial<State>
 
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY)
     if (!raw) return EMPTY
     const p = JSON.parse(raw) as StoredState
-    const migrated: Session | null = p.student
-      ? { role: 'STUDENT', userId: p.student.email, name: p.student.email.split('@')[0], email: p.student.email, studentId: p.student.studentId }
-      : null
     return {
-      session: p.session ?? migrated,
       applications: arr(p.applications),
       draft: { ...EMPTY_DRAFT, ...(p.draft ?? {}) },
       draftStep: typeof p.draftStep === 'number' ? Math.min(4, Math.max(0, p.draftStep)) : 0,
@@ -62,11 +52,6 @@ function load(): State {
 }
 
 type Store = State & {
-  /** The student workspace, or null when nobody is signed in as a student. */
-  student: { email: string; studentId: string } | null
-  signIn: (s: { email: string; studentId: string }) => void
-  signInTeacher: (t: TeacherSession) => void
-  signOut: () => void
   updateDraft: (patch: Partial<ApplicationDraft>, step?: number) => void
   submitApplication: (a: Application) => void
   withdrawApplication: (ref: string) => void
@@ -89,14 +74,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [state])
 
-  const signIn = useCallback(({ email, studentId }: { email: string; studentId: string }) => {
-    setState((s) => ({
-      ...s,
-      session: { role: 'STUDENT', userId: email, name: email.split('@')[0], email, studentId },
-    }))
-  }, [])
-  const signInTeacher = useCallback((t: TeacherSession) => setState((s) => ({ ...s, session: t })), [])
-  const signOut = useCallback(() => setState((s) => ({ ...s, session: null })), [])
   const updateDraft = useCallback(
     (patch: Partial<ApplicationDraft>, step?: number) => setState((s) => ({ ...s, draft: { ...s.draft, ...patch }, draftStep: step ?? s.draftStep })),
     [],
@@ -111,11 +88,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
   const toggleDone = useCallback((id: string) => setState((s) => ({ ...s, done: s.done.includes(id) ? s.done.filter((x) => x !== id) : [...s.done, id] })), [])
 
-  const student = state.session?.role === 'STUDENT' ? { email: state.session.email, studentId: state.session.studentId } : null
-
   const value = useMemo(
-    () => ({ ...state, student, signIn, signInTeacher, signOut, updateDraft, submitApplication, withdrawApplication, addRsvp, cancelRsvp, toggleShortlist, toggleDone }),
-    [state, student, signIn, signInTeacher, signOut, updateDraft, submitApplication, withdrawApplication, addRsvp, cancelRsvp, toggleShortlist, toggleDone],
+    () => ({ ...state, updateDraft, submitApplication, withdrawApplication, addRsvp, cancelRsvp, toggleShortlist, toggleDone }),
+    [state, updateDraft, submitApplication, withdrawApplication, addRsvp, cancelRsvp, toggleShortlist, toggleDone],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
