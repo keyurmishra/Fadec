@@ -9,6 +9,7 @@ import { useTeacherIdentity } from '../components/TeacherShell'
 import { teacherApi } from '../../lib/teacher-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { KpiCard, Panel } from '../components/ui'
+import type { TeacherAnnouncementsDTO } from '../../contracts/announcements'
 
 /*
   The overview: four counts, the week ahead, the work queue and the activity
@@ -235,6 +236,8 @@ function Ready({ data }: { data: TeacherDashboardDTO }) {
         </div>
 
         <div className="flex flex-col gap-6">
+          <OverviewAnnouncements />
+
           <Panel title="Upcoming deadlines" description="Nearest assignment due dates">
             {data.upcomingDeadlines.length ? (
               <ul className="flex flex-col divide-y divide-line">
@@ -282,5 +285,50 @@ function Ready({ data }: { data: TeacherDashboardDTO }) {
         </div>
       </div>
     </>
+  )
+}
+
+/** Office notices for the teacher, and how the teacher's latest posts have been read. */
+function OverviewAnnouncements() {
+  const [data, setData] = useState<TeacherAnnouncementsDTO | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    teacherApi.get<TeacherAnnouncementsDTO>('/api/teacher/announcements').then((res) => {
+      if (!cancelled && res.ok) setData(res.data)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  if (!data) return null
+  const notices = data.fromOffice.slice(0, 2)
+  const posts = data.mine.filter((a) => a.status === 'PUBLISHED').slice(0, 3)
+  return (
+    <Panel
+      title="Announcements"
+      description={data.unreadFromOffice ? `${data.unreadFromOffice} new from the office` : 'Your latest posts and office notices'}
+      action={<Link to="/teach/announcements" className="text-[12.5px] text-muted underline decoration-line-strong underline-offset-4 hover:text-fg">All</Link>}
+    >
+      {notices.length + posts.length === 0 ? (
+        <EmptyState title="Nothing posted yet" body="Tell your students about a moved class or a deadline." className="border-0" action={<Button to="/teach/announcements" size="sm" variant="secondary">Write one</Button>} />
+      ) : (
+        <ul className="flex flex-col divide-y divide-line">
+          {notices.map((a) => (
+            <li key={a.id} className="flex flex-col gap-0.5 px-5 py-3">
+              <span className="text-[11px] font-semibold tracking-[0.12em] text-amber-ink uppercase">{a.readAt ? 'From the office' : 'New from the office'}</span>
+              <Link to="/teach/announcements" className="truncate text-[14px] font-medium hover:underline">{a.title}</Link>
+            </li>
+          ))}
+          {posts.map((a) => (
+            <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-3">
+              <span className="min-w-0 truncate text-[14px]">{a.title}</span>
+              <span className="figures shrink-0 text-[12.5px] text-muted">
+                Read {a.readCount}/{a.audienceCount}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }

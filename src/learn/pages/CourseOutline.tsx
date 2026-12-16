@@ -9,6 +9,9 @@ import { studentApi } from '../../lib/student-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { dateTimeLabel } from '../meta'
 import { LectureProgress } from '../components/LectureProgress'
+import { ReaderCard } from '../../components/Announcements'
+import type { ReaderAnnouncementDTO, StudentAnnouncementsDTO } from '../../contracts/announcements'
+import { useUnread } from '../components/StudentShell'
 
 /*
   /learn/courses/:courseId: the course outline as the student sees it. Only
@@ -102,6 +105,8 @@ function Outline({ course }: { course: StudentCourseOutlineDTO }) {
         </div>
       </header>
 
+      <CourseAnnouncements courseId={course.courseId} />
+
       {lectures.length === 0 ? (
         <EmptyState
           icon={<FileText className="size-5" aria-hidden />}
@@ -175,5 +180,41 @@ function LectureRow({ lecture: l }: { lecture: StudentOutlineLectureDTO }) {
         {l.availability === 'CLOSED' && <Badge tone="neutral">Closed {l.availableUntil ? dateTimeLabel(l.availableUntil) : ''}</Badge>}
       </span>
     </li>
+  )
+}
+
+/** The course's latest announcements (pinned first). Nothing is shown when there are none. */
+function CourseAnnouncements({ courseId }: { courseId: string }) {
+  const [items, setItems] = useState<ReaderAnnouncementDTO[]>([])
+  const { refresh } = useUnread()
+  useEffect(() => {
+    let cancelled = false
+    studentApi.get<StudentAnnouncementsDTO>(`/api/student/announcements?courseId=${encodeURIComponent(courseId)}`).then((res) => {
+      if (!cancelled && res.ok) setItems(res.data.items.slice(0, 3))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [courseId])
+  if (!items.length) return null
+  async function open(id: string) {
+    const res = await studentApi.post<ReaderAnnouncementDTO>(`/api/student/announcements/${id}/read`, {})
+    if (res.ok) {
+      setItems((list) => list.map((a) => (a.id === id ? res.data : a)))
+      refresh()
+    }
+  }
+  return (
+    <section aria-label="Course announcements" className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-[22px]">Announcements</h2>
+        <Link to="/learn/announcements" className="text-[12.5px] text-muted underline decoration-line-strong underline-offset-4 hover:text-fg">
+          All announcements
+        </Link>
+      </div>
+      {items.map((a) => (
+        <ReaderCard key={a.id} item={a} onOpen={open} />
+      ))}
+    </section>
   )
 }

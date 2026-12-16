@@ -17,6 +17,7 @@ import {
   withdrawGrade,
   type AssignmentPatch,
 } from '../teacher/assignments'
+import { studentAnnouncementRoutes, teacherAnnouncementRoutes } from './announcement-routes'
 import { DatabaseNotMigrated, demoEnabled, ensureDatabase } from '../teacher/db'
 import { apiError, apiNotFound, badJson, implausiblePath, invalid, serverError, unavailable } from './errors'
 import { assignmentsForStudent, MAX_ANSWER_LENGTH, saveAttempt, startAttempt, studentAssignment, submitAttempt } from '../teacher/student-assignments'
@@ -163,6 +164,8 @@ app.route('/api/auth', auth)
 app.route('/api/admin', admin)
 app.route('/api/teacher', teacherAttendanceRoutes)
 app.route('/api/student', studentAttendanceRoutes)
+app.route('/api/teacher', teacherAnnouncementRoutes)
+app.route('/api/student', studentAnnouncementRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
 

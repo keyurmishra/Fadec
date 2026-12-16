@@ -1,6 +1,6 @@
 import { LogOut } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 
 import { Button } from '../../components/Button'
 import { Logo } from '../../components/Logo'
@@ -26,7 +26,12 @@ const PORTAL_NAV = [
   { to: '/learn/quizzes', label: 'Quizzes' },
   { to: '/learn/timetable', label: 'Timetable' },
   { to: '/learn/progress', label: 'Progress' },
+  { to: '/learn/announcements', label: 'Announcements' },
 ] as const
+
+/* The unread announcement count in the nav, refreshed on each page change and after a read. */
+const UnreadContext = createContext<{ unread: number; refresh: () => void }>({ unread: 0, refresh: () => {} })
+export const useUnread = () => useContext(UnreadContext)
 
 const StudentContext = createContext<StudentIdentityDTO | null>(null)
 
@@ -70,9 +75,23 @@ export function RequireStudent({ children }: { children: ReactNode }) {
 
 export function StudentShell() {
   const student = useStudentIdentity()
+  const location = useLocation()
+  const [unread, setUnread] = useState(0)
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    studentApi.get<{ unread: number }>('/api/student/announcements/unread-count').then((res) => {
+      if (!cancelled && res.ok) setUnread(res.data.unread)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [location.pathname, tick])
 
   return (
-    <div className="min-h-screen bg-bg">
+    <UnreadContext.Provider value={{ unread, refresh: () => setTick((n) => n + 1) }}>
+      <div className="min-h-screen bg-bg">
       <header className="sticky top-0 z-20 border-b border-line bg-bg">
         <div className="mx-auto flex h-16 w-full max-w-[1100px] items-center justify-between gap-3 px-5 md:px-8">
           <div className="flex min-w-0 items-center gap-3">
@@ -90,7 +109,7 @@ export function StudentShell() {
           </div>
         </div>
         <nav aria-label="Student portal sections" className="mx-auto w-full max-w-[1100px] px-5 md:px-8">
-          <ul className="flex gap-1">
+          <ul className="-mx-2 flex gap-1 overflow-x-auto">
             {PORTAL_NAV.map((item) => (
               <li key={item.to}>
                 <NavLink
@@ -105,6 +124,11 @@ export function StudentShell() {
                   {({ isActive }) => (
                     <>
                       {item.label}
+                      {item.to === '/learn/announcements' && unread > 0 && (
+                        <span className="figures ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-[2px] bg-amber-deep px-1 text-[11px] font-semibold text-white" aria-label={`${unread} unread`}>
+                          {unread}
+                        </span>
+                      )}
                       {isActive && <span className="absolute inset-x-2 -bottom-px h-0.5 bg-amber-deep" aria-hidden />}
                     </>
                   )}
@@ -118,7 +142,8 @@ export function StudentShell() {
       <div className="mx-auto w-full max-w-[1100px] px-5 py-8 md:px-8 md:py-10">
         <Outlet />
       </div>
-    </div>
+      </div>
+    </UnreadContext.Provider>
   )
 }
 

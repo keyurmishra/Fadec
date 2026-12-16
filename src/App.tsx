@@ -47,6 +47,9 @@ import { TeacherPlaceholder } from './teacher/pages/Placeholder'
 import { TeacherLiveClasses } from './teacher/pages/LiveClasses'
 import { TeacherSessionRegister } from './teacher/pages/SessionRegister'
 import { TeacherAttendance } from './teacher/pages/Attendance'
+import { TeacherAnnouncements } from './teacher/pages/Announcements'
+import { StudentAnnouncements } from './learn/pages/Announcements'
+import { AdminAnnouncements } from './admin/Announcements'
 import { TeacherAnalytics } from './teacher/pages/Analytics'
 import { StudentTimetable } from './learn/pages/Timetable'
 import { StudentProgress } from './learn/pages/Progress'
@@ -143,6 +146,7 @@ function AppRoutes() {
             <Route path="applications" element={<AdminApplications />} />
             <Route path="applications/:id" element={<AdminApplicationDetail />} />
             <Route path="courses" element={<AdminCourses />} />
+            <Route path="announcements" element={<AdminAnnouncements />} />
             <Route path="courses/:id" element={<AdminCourseDetail />} />
             <Route path="sessions/:sessionId" element={<AdminSessionRegister />} />
             <Route path="accounts" element={<AdminAccounts />} />
@@ -167,6 +171,7 @@ function AppRoutes() {
             <Route path="courses/:courseId" element={<StudentCourseOutline />} />
             <Route path="timetable" element={<StudentTimetable />} />
             <Route path="progress" element={<StudentProgress />} />
+            <Route path="announcements" element={<StudentAnnouncements />} />
             <Route path="lectures/:lectureId" element={<StudentLecture />} />
             <Route path="assignments" element={<StudentAssignments />} />
             <Route path="assignments/:assignmentId" element={<StudentAssignmentDetail />} />
@@ -202,17 +207,7 @@ function AppRoutes() {
             <Route path="sessions/:sessionId" element={<TeacherSessionRegister />} />
             <Route path="attendance" element={<TeacherAttendance />} />
             <Route path="students" element={<TeacherStudents />} />
-            <Route
-              path="announcements"
-              element={
-                <TeacherPlaceholder
-                  title="Announcements"
-                  phase="Phase 6"
-                  description="Tell a cohort about a new lecture, a deadline or a moved class."
-                  items={['Compose for one or more courses', 'Pinned announcements', 'Email notification toggle', 'Sent history and delivery count']}
-                />
-              }
-            />
+            <Route path="announcements" element={<TeacherAnnouncements />} />
             <Route path="analytics" element={<TeacherAnalytics />} />
             <Route
               path="settings"

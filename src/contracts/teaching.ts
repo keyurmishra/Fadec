@@ -7,7 +7,7 @@
   grants access: every teacher payload is filtered server-side by the courses
   assigned to the requesting teacher.
 */
-import type { AuditStamp, Id, IsoDateTime, MoneyDTO } from './common'
+import type { Id, IsoDateTime, MoneyDTO } from './common'
 import type { LatePolicy } from './assessment'
 import type { ChapterDTO, CourseStatus, InstructorSummaryDTO, LessonDTO, SectionDTO } from './catalog'
 import type { ClassSessionDTO } from './attendance'
@@ -157,17 +157,7 @@ export type AttachmentDTO = {
 
 /* Class sessions and attendance live in ./attendance (M6). */
 
-export type AnnouncementDTO = AuditStamp & {
-  id: Id
-  courseIds: Id[]
-  title: string
-  body: string
-  pinned: boolean
-  deliverEmail: boolean
-  sentAt: IsoDateTime
-  deliveredCount: number
-  authorUserId: Id
-}
+/* Announcements live in ./announcements (M7). */
 
 /** One row of the teacher's roster, with every metric the brief lists. */
 export type CourseStudentSummaryDTO = {
