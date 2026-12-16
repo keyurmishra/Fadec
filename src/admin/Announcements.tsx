@@ -8,6 +8,7 @@ import { EmptyState, Segmented, Skeleton } from '../components/ui'
 import type { AdminAnnouncementsDTO, ManagedAnnouncementDTO } from '../contracts/announcements'
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { AnimatedHeading } from '../components/effects'
 
 /*
   /admin/announcements: academy notices from the office, its posts on
@@ -46,7 +47,7 @@ export function AdminAnnouncements() {
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[32px] leading-tight">Announcements</h1>
+          <h1 className="font-display text-[32px] leading-tight"><AnimatedHeading text="Announcements" /></h1>
           <p className="max-w-[640px] text-[14px] text-muted">
             Academy notices reach every student on a published course and, if you choose, every teacher. Teachers post to their own courses. Readers see them in the portal, and are emailed once when a post is published, unless they turned these emails off.
           </p>

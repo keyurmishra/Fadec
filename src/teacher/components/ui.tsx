@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { cx } from '../../lib/cx'
+import { AnimatedFigure, AnimatedHeading } from '../../components/effects'
 
 /* Teacher-scoped primitives. The public components in src/components are reused
    as they are; only what the studio needs and the site does not gets added. */
@@ -11,7 +12,9 @@ export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?:
     <div className="flex flex-col gap-5 border-b border-line pb-6 md:flex-row md:items-end md:justify-between">
       <div className="flex max-w-[62ch] flex-col gap-2">
         {eyebrow && <p className="text-[11px] font-semibold tracking-[0.16em] text-amber-ink uppercase">{eyebrow}</p>}
-        <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">{title}</h1>
+        <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">
+          <AnimatedHeading text={title} />
+        </h1>
         {description && <p className="text-[14.5px] leading-relaxed text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -31,7 +34,9 @@ export function KpiCard({ label, value, sub, to, tone = 'navy' }: { label: strin
         <span className="text-[12.5px] tracking-[0.01em] text-muted">{label}</span>
         <span className={cx('h-1 w-8', bar)} aria-hidden />
       </span>
-      <span className="figures text-[34px] leading-none font-semibold tracking-[-0.03em]">{value}</span>
+      <span className="figures text-[34px] leading-none font-semibold tracking-[-0.03em]">
+        <AnimatedFigure value={value} />
+      </span>
       {sub && <span className="truncate text-[12.5px] text-muted">{sub}</span>}
     </div>
   )

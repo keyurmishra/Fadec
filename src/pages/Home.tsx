@@ -13,14 +13,13 @@ import { cx } from '../lib/cx'
 import { fmtDate, mondayOf } from '../lib/format'
 import { img } from '../lib/images'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { DepartureBoard, MagneticAction, Ticker } from '../components/effects'
 
 const PILLAR_ICON = { video: Video, calendar: CalendarDays, user: UserRound, award: Award }
 
 const TRUST = [
-  { label: 'Approvals', value: 'DGCA-aligned ground school, EASA syllabus' },
+  { label: 'Syllabus', value: 'Built around the DGCA ground-school syllabus' },
   { label: 'Simulator', value: 'A320 fixed-base device, Sim bay 1' },
-  { label: 'Authority', value: 'UK CAA Approved Training Organisation 1187' },
-  { label: 'Quality', value: 'ISO 9001:2015 certified since 2016' },
 ]
 
 export function Home() {
@@ -44,8 +43,8 @@ export function Home() {
               accountable for.
             </p>
             <p className="max-w-[56ch] text-[15.5px] leading-relaxed text-muted">
-              Every subject is written against a licence syllabus — DGCA, EASA or an airline SOP — and every progress
-              test maps back to it. You leave with a training record an authority or an airline can follow without
+              Every subject is built around the DGCA ground-school syllabus, and every progress test maps back to
+              it. You leave with a training record an authority or an airline can follow without
               asking you to explain it.
             </p>
             <div className="flex flex-wrap gap-3">
@@ -98,6 +97,9 @@ export function Home() {
           </ul>
         </Container>
       </section>
+
+      {/* subjects ticker: decorative, the subjects themselves are taught in the courses below */}
+      <Ticker items={['Meteorology', 'General Navigation', 'Radio Navigation', 'Instrument Navigation', 'Air Regulation']} className="border-b border-line" />
 
       {/* featured courses */}
       <section className="border-b border-line py-16 md:py-24">
@@ -164,7 +166,6 @@ export function Home() {
           <SectionHeading
             kicker="Trust signals"
             title="What graduates and employers say"
-            body="1,600 pilots trained since 2011, now flying in airlines, charter, survey and flight instruction."
           />
           <ul className="grid gap-px border border-line bg-line md:grid-cols-3">
             {VOICES.map((v, i) => (
@@ -206,9 +207,7 @@ export function Home() {
 
           <div className="flex flex-col justify-between gap-8 bg-fg p-6 text-[#f6f3ec] md:p-10">
             <div className="flex flex-col gap-4">
-              <p className="text-[10.5px] font-semibold tracking-[0.16em] text-[rgb(246_243_236/0.65)] uppercase">
-                January 2027 intake
-              </p>
+              <DepartureBoard text="Jan 2027 intake" color="#f6f3ec" fontSize={18} />
               <h2 className="font-display text-[32px] leading-[1.05] md:text-[40px]">
                 Applications close {fmtDate(firstDeadline, { day: 'numeric', month: 'long' })}
               </h2>
@@ -217,9 +216,11 @@ export function Home() {
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button to="/apply" variant="violet">
-                Start your application
-              </Button>
+              <MagneticAction>
+                <Button to="/apply" variant="violet">
+                  Start your application
+                </Button>
+              </MagneticAction>
               <Button to="/admissions" variant="secondary">
                 Fees and funding
               </Button>

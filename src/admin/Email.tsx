@@ -8,6 +8,7 @@ import { Badge, Chip, EmptyState, Skeleton, type Tone } from '../components/ui'
 import type { EmailKind, EmailOverviewDTO, EmailStatus, OutboxEmailDTO } from '../contracts/email'
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
+import { AnimatedFigure, AnimatedHeading } from '../components/effects'
 
 /*
   /admin/email: the outbox. What this environment does with email (its mode),
@@ -80,7 +81,7 @@ export function AdminEmail() {
     <section className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[32px] leading-tight">Email</h1>
+          <h1 className="font-display text-[32px] leading-tight"><AnimatedHeading text="Email" /></h1>
           <p className="max-w-[680px] text-[14px] text-muted">
             Password links, announcements, returned marks and application decisions. Each email waits here until it is sent, and failures are retried up to five times.
           </p>
@@ -122,7 +123,9 @@ export function AdminEmail() {
             ].map((t, i) => (
               <div key={t.label} className={`flex flex-col gap-1 px-5 py-4 ${i ? 'border-l border-line' : ''}`}>
                 <dt className="text-[12.5px] text-muted">{t.label}</dt>
-                <dd className="figures font-display text-[28px] leading-tight">{t.value}</dd>
+                <dd className="figures font-display text-[28px] leading-tight">
+                  <AnimatedFigure value={t.value} />
+                </dd>
                 <dd className="text-[12px] text-muted">{t.sub}</dd>
               </div>
             ))}

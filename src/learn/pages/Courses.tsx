@@ -8,6 +8,7 @@ import type { StudentCoursesDTO } from '../../contracts/enrolment'
 import { studentApi } from '../../lib/student-api'
 import { LectureProgress } from '../components/LectureProgress'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
+import { AnimatedHeading } from '../../components/effects'
 
 /*
   /learn/courses: the published courses the student is enrolled on, with what
@@ -41,7 +42,7 @@ export function StudentCourses() {
       <div className="flex flex-col gap-5 border-b border-line pb-6 md:flex-row md:items-end md:justify-between">
         <div className="flex max-w-[62ch] flex-col gap-2">
           <p className="text-[11px] font-semibold tracking-[0.16em] text-amber-ink uppercase">My courses</p>
-          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">Your courses</h1>
+          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]"><AnimatedHeading text="Your courses" /></h1>
           <p className="text-[14.5px] leading-relaxed text-muted">The courses the academy has enrolled you on, and what is open on each right now.</p>
         </div>
         {state.status === 'error' && (

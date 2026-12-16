@@ -9,6 +9,7 @@ import { APPLICATION_STATUSES, type ApplicationListDTO, type ApplicationStatus }
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { STATUS_LABEL, STATUS_TONE } from './labels'
+import { AnimatedHeading } from '../components/effects'
 
 /*
   /admin/applications: every application sent from the public Apply page,
@@ -60,7 +61,7 @@ export function AdminApplications() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <Kicker>Academy admin</Kicker>
-        <h1 className="font-display text-[34px] leading-tight">Applications</h1>
+        <h1 className="font-display text-[34px] leading-tight"><AnimatedHeading text="Applications" /></h1>
         <p className="max-w-[64ch] text-[14px] text-muted">
           Applications sent from the website. Review each one, keep notes for the office, and create the student’s account once it is accepted. Where email is on,
           the applicant is emailed when you accept or reject, unless you untick it.

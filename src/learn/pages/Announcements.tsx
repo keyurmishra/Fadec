@@ -8,6 +8,7 @@ import type { ReaderAnnouncementDTO, StudentAnnouncementsDTO } from '../../contr
 import { studentApi } from '../../lib/student-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useUnread } from '../components/StudentShell'
+import { AnimatedHeading } from '../../components/effects'
 
 /*
   /learn/announcements: academy notices and posts from the student's
@@ -45,7 +46,7 @@ export function StudentAnnouncements() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex flex-col gap-1.5">
-        <h1 className="font-display text-[32px] leading-tight">Announcements</h1>
+        <h1 className="font-display text-[32px] leading-tight"><AnimatedHeading text="Announcements" /></h1>
         <p className="text-[14px] text-muted">
           From the academy office and your teachers.
           {data && data.unread > 0 && <span className="figures ml-1 text-amber-ink">{data.unread} new.</span>}

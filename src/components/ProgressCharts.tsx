@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 
 import type { MonthlyPointDTO, PerformanceDTO } from '../contracts/attendance'
 import { cx } from '../lib/cx'
+import { AnimatedFigure } from './effects'
 
 /*
   Monthly progress charts, shared by the student portal, the studio and the
@@ -46,7 +47,9 @@ export function ProgressCharts({ performance, className }: { performance: Perfor
         ].map((s) => (
           <div key={s.k} className="flex flex-col gap-1 px-5 py-4">
             <dt className="text-[11.5px] text-muted">{s.k}</dt>
-            <dd className="figures font-display text-[30px] leading-none">{s.v}</dd>
+            <dd className="figures font-display text-[30px] leading-none">
+              <AnimatedFigure value={s.v} />
+            </dd>
             <dd className="text-[11.5px] text-muted">{s.d}</dd>
           </div>
         ))}

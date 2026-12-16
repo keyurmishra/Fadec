@@ -7,6 +7,7 @@ import type { StudentTimetableDTO } from '../../contracts/attendance'
 import { ATTENDANCE_META, SESSION_KIND_LABEL, byDay, dayHeading, timeRange } from '../../lib/attendance-meta'
 import { studentApi } from '../../lib/student-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
+import { AnimatedHeading } from '../../components/effects'
 
 /*
   /learn/timetable: the student's classes for the last week and the next six,
@@ -36,7 +37,7 @@ export function StudentTimetable() {
     <div className="flex flex-col gap-8">
       <div className="flex max-w-[62ch] flex-col gap-2 border-b border-line pb-6">
         <p className="text-[11px] font-semibold tracking-[0.16em] text-amber-ink uppercase">Timetable</p>
-        <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">Your classes</h1>
+        <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]"><AnimatedHeading text="Your classes" /></h1>
         <p className="text-[14.5px] leading-relaxed text-muted">The last week and the next six, across your courses. Times are in your device's time zone.</p>
       </div>
 

@@ -8,6 +8,7 @@ import type { StudentQuizStatus, StudentQuizSummaryDTO } from '../../contracts/q
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { studentApi } from '../../lib/student-api'
 import { STUDENT_ASSIGNMENT_STATUS_META, dateTimeLabel } from '../meta'
+import { AnimatedHeading } from '../../components/effects'
 
 /*
   Every quiz published for the student's enrolled courses, grouped by its
@@ -48,7 +49,7 @@ export function StudentQuizzes() {
       <div className="flex flex-col gap-5 border-b border-line pb-6 md:flex-row md:items-end md:justify-between">
         <div className="flex max-w-[62ch] flex-col gap-2">
           <p className="text-[11px] font-semibold tracking-[0.16em] text-amber-ink uppercase">Quizzes</p>
-          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]">Quizzes and tests</h1>
+          <h1 className="font-display text-[32px] leading-[1.05] tracking-[-0.015em] md:text-[40px]"><AnimatedHeading text="Quizzes and tests" /></h1>
           <p className="text-[14.5px] leading-relaxed text-muted">Timed quizzes for your enrolled courses. Answers save as you go, and the timer keeps running if you leave the page.</p>
         </div>
         {state.status === 'error' && (

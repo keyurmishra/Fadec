@@ -7,6 +7,7 @@ import type { EventRegistrationsDTO, SubscribersDTO } from '../contracts/admissi
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { fmtDay } from './labels'
+import { AnimatedHeading } from '../components/effects'
 
 /*
   /admin/sign-ups: who saved a place at each event on the public Events page,
@@ -29,7 +30,7 @@ export function AdminSignUps() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <Kicker>Academy admin</Kicker>
-        <h1 className="font-display text-[34px] leading-tight">Sign-ups</h1>
+        <h1 className="font-display text-[34px] leading-tight"><AnimatedHeading text="Sign-ups" /></h1>
         <p className="max-w-[64ch] text-[14px] text-muted">
           Event places and newsletter sign-ups from the website. FADEC does not send emails yet, so joining links and newsletters go out from your own mailbox.
         </p>
