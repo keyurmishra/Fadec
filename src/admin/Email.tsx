@@ -36,6 +36,7 @@ const KIND_LABEL: Record<EmailKind, string> = {
   PASSWORD_LINK: 'Password link',
   ANNOUNCEMENT: 'Announcement',
   MARK_RETURNED: 'Mark returned',
+  QUIZ_RESULT: 'Quiz result',
   APPLICATION_DECISION: 'Application decision',
   TEST: 'Test',
 }

@@ -16,6 +16,7 @@
 */
 import type {
   QuizQuestionAuthoringDTO,
+  StudentLectureQuizDTO,
   StudentQuizAnswerValue,
   StudentQuizAttemptDTO,
   StudentQuizDetailDTO,
@@ -29,7 +30,10 @@ import {
   answersFor,
   answerValue,
   finaliseAttempt,
+  isReleased,
   MAX_SHORT_ANSWER_LENGTH,
+  numberFrom,
+  placementOf,
   QUIZ_TOTALS,
   questionsFor,
   quizStatus,
@@ -56,6 +60,7 @@ const studentStatus = (row: StudentQuizRow): StudentQuizStatus => quizStatus(row
 
 function summary(row: StudentQuizRow): StudentQuizSummaryDTO {
   return {
+    ...placementOf(row),
     id: row.id,
     courseId: row.course_id,
     courseTitle: row.course_title,
@@ -88,9 +93,26 @@ async function quizRow(db: Db, studentId: string, quizId: string): Promise<Stude
 /* -------------------------------- attempts ------------------------------- */
 
 /** The question as delivered: the key and the marking guide are dropped here. */
-const delivered = (q: QuizQuestionAuthoringDTO) => ({ id: q.id, type: q.type, prompt: q.prompt, points: q.points, options: q.options })
+const delivered = (q: QuizQuestionAuthoringDTO) => ({
+  id: q.id,
+  type: q.type,
+  prompt: q.prompt,
+  points: q.points,
+  options: q.options,
+  unit: q.type === 'NUMERICAL' ? q.numeric?.unit || null : null,
+})
 
-function attemptDto(row: AttemptRow, answers: AnswerRow[], quiz: Pick<StudentQuizRow, 'release_policy' | 'pass_percent' | 'published_at' | 'status' | 'opens_at' | 'closes_at'>): StudentQuizAttemptDTO {
+type ReleaseFields = Pick<StudentQuizRow, 'release_policy' | 'released_at' | 'pass_percent' | 'published_at' | 'status' | 'opens_at' | 'closes_at'>
+
+/** Why a handed-in attempt has no result to show yet, or null when it may be shown. */
+export function pendingReason(row: Pick<AttemptRow, 'status' | 'needs_marking'>, quiz: ReleaseFields, now = Date.now()): StudentQuizAttemptDTO['resultPending'] {
+  if (row.status !== 'SUBMITTED') return null
+  if (row.needs_marking > 0) return 'MARKING'
+  if (isReleased(quiz, now)) return null
+  return quiz.release_policy === 'MANUAL' ? 'MANUAL' : 'AFTER_CLOSE'
+}
+
+function attemptDto(row: AttemptRow, answers: AnswerRow[], quiz: ReleaseFields): StudentQuizAttemptDTO {
   const questions = snapshotOf(row)
   const values: Record<string, StudentQuizAnswerValue> = {}
   for (const answer of answers) {
@@ -99,13 +121,7 @@ function attemptDto(row: AttemptRow, answers: AnswerRow[], quiz: Pick<StudentQui
   }
 
   const submitted = row.status === 'SUBMITTED'
-  const resultPending: StudentQuizAttemptDTO['resultPending'] = !submitted
-    ? null
-    : row.needs_marking > 0
-      ? 'MARKING'
-      : quiz.release_policy === 'AFTER_CLOSE' && quizStatus(quiz) !== 'CLOSED'
-        ? 'AFTER_CLOSE'
-        : null
+  const resultPending = pendingReason(row, quiz)
 
   const released = submitted && resultPending === null && row.score !== null
   const score = row.score ?? 0
@@ -136,11 +152,13 @@ function attemptDto(row: AttemptRow, answers: AnswerRow[], quiz: Pick<StudentQui
               awardedPoints: answer?.awarded_points ?? 0,
               isCorrect: answer?.is_correct === null || answer?.is_correct === undefined ? null : !!answer.is_correct,
               correctOptionIds: q.correctOptionIds,
+              correctNumber: q.type === 'NUMERICAL' && q.numeric ? { value: q.numeric.value, tolerance: q.numeric.tolerance } : null,
               comment: answer?.comment ?? '',
             }
           }),
         }
       : null,
+    regradedAt: released ? row.regraded_at : null,
   }
 }
 
@@ -270,6 +288,15 @@ export async function saveQuizAnswer(db: Db, studentId: string, attemptId: strin
     if (!body || typeof body.text !== 'string') return { status: 'INVALID', error: 'Send the answer as text.' }
     if (body.text.length > MAX_SHORT_ANSWER_LENGTH) return { status: 'INVALID', error: `Keep the answer under ${MAX_SHORT_ANSWER_LENGTH.toLocaleString('en-GB')} characters.` }
     stored = body.text.trim() ? { text: body.text } : null
+  } else if (question.type === 'NUMERICAL') {
+    // null (or an empty string) clears the answer. Anything else must be a number.
+    if (!body || !('number' in body)) return { status: 'INVALID', error: 'Send the answer as a number.' }
+    if (body.number === null || body.number === '') stored = null
+    else {
+      const n = numberFrom(body.number)
+      if (n === null) return { status: 'INVALID', error: 'Enter a number, such as 12.5 or -3.' }
+      stored = { number: n }
+    }
   } else {
     if (!body || !Array.isArray(body.optionIds) || body.optionIds.some((id) => typeof id !== 'string')) return { status: 'INVALID', error: 'Choose from the options given.' }
     const ids = [...new Set(body.optionIds as string[])]
@@ -310,4 +337,33 @@ export async function submitQuizAttempt(db: Db, studentId: string, attemptId: st
   await finaliseAttempt(db, first, Date.parse(first.expires_at) <= now, now)
   const attempt = await studentAttempt(db, studentId, attemptId)
   return attempt ? { status: 'OK', attempt } : { status: 'NOT_FOUND' }
+}
+
+/**
+ * Published quizzes placed under one lecture, for the lecture page. The
+ * caller has already checked the student may open the lecture; the enrolment
+ * join here repeats that check. The best score counts only released results.
+ */
+export async function lectureQuizzes(db: Db, studentId: string, lectureId: string, now = Date.now()): Promise<StudentLectureQuizDTO[]> {
+  const rows = await query<StudentQuizRow>(db, `${SELECT_QUIZ} AND z.lecture_id = ?2 ORDER BY z.closes_at, z.id`, studentId, lectureId)
+  if (!rows.length) return []
+  const attempts = await query<AttemptRow>(
+    db,
+    `SELECT * FROM quiz_attempts WHERE student_id = ?1 AND status = 'SUBMITTED' AND quiz_id IN (${rows.map((_, i) => `?${i + 2}`).join(', ')})`,
+    studentId,
+    ...rows.map((r) => r.id),
+  )
+  return rows.map((row) => {
+    const released = isReleased(row, now)
+      ? attempts.filter((a) => a.quiz_id === row.id && a.needs_marking === 0 && a.score !== null && a.max_score > 0).map((a) => Math.round(((a.score ?? 0) / a.max_score) * 100))
+      : []
+    return {
+      id: row.id,
+      title: row.title,
+      status: studentStatus(row),
+      attemptsUsed: row.attempts_used,
+      attemptsAllowed: row.attempts_allowed,
+      bestPercent: released.length ? Math.max(...released) : null,
+    }
+  })
 }

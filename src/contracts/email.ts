@@ -16,7 +16,7 @@ import type { Id, IsoDateTime } from './common'
 export const EMAIL_MODES = ['LOG', 'RESEND', 'OFF'] as const
 export type EmailMode = (typeof EMAIL_MODES)[number]
 
-export const EMAIL_KINDS = ['PASSWORD_LINK', 'ANNOUNCEMENT', 'MARK_RETURNED', 'APPLICATION_DECISION', 'TEST'] as const
+export const EMAIL_KINDS = ['PASSWORD_LINK', 'ANNOUNCEMENT', 'MARK_RETURNED', 'QUIZ_RESULT', 'APPLICATION_DECISION', 'TEST'] as const
 export type EmailKind = (typeof EMAIL_KINDS)[number]
 
 /** QUEUED waits to send (or to retry), SENDING is claimed by a sender. */

@@ -65,10 +65,13 @@ import {
   markAnswer,
   moveQuestion,
   normaliseQuestion,
+  placementOptions,
   quizDetail,
   quizzesForTeacher,
   RELEASE_POLICIES,
   replaceQuestion,
+  resolvePlacement,
+  sweepExpired,
   setQuizClosed,
   setQuizPublished,
   updateQuiz,
@@ -87,6 +90,7 @@ import { saveRsvp, saveSubscriber, submitApplication } from './admissions'
 import { coursesForStudent, teacherRoster } from './enrolment'
 import { courseOutline, openLecture, setLectureComplete } from './student-lectures'
 import { studentAttendanceRoutes, teacherAttendanceRoutes } from './attendance-routes'
+import { notifyQuizResults, notifyQuizResultsScheduled, studentQuizRoutes, teacherQuizRoutes } from './quiz-routes'
 
 // The Worker in front of the static site. Every form posts here and each route
 // validates its input with the same rules the browser uses. Accounts, sessions,
@@ -171,6 +175,8 @@ app.route('/api/teacher', teacherAnnouncementRoutes)
 app.route('/api/student', studentAnnouncementRoutes)
 app.route('/api/teacher', teacherFileRoutes)
 app.route('/api/student', studentFileRoutes)
+app.route('/api/teacher', teacherQuizRoutes)
+app.route('/api/student', studentQuizRoutes)
 
 app.get('/api/health', (c) => c.json({ ok: true }))
 
@@ -1175,6 +1181,12 @@ function quizFieldsFrom(body: Record<string, unknown>): { ok: true; patch: QuizP
     if (typeof body.shuffleQuestions !== 'boolean') return { ok: false, errors: { shuffleQuestions: 'Choose whether to shuffle the questions.' } }
     patch.shuffleQuestions = body.shuffleQuestions
   }
+  for (const field of ['subjectId', 'lectureId'] as const) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (value !== null && value !== '' && typeof value !== 'string') return { ok: false, errors: { [field]: field === 'subjectId' ? 'Choose a subject from the list.' : 'Choose a lecture from the list.' } }
+    patch[field] = typeof value === 'string' && value ? value : null
+  }
   return { ok: true, patch }
 }
 
@@ -1182,8 +1194,12 @@ function quizFieldsFrom(body: Record<string, unknown>): { ok: true; patch: QuizP
 app.get('/api/teacher/quizzes', async (c) => {
   const teacher = await teacherFrom(c)
   if (!teacher) return noSession()
-  const [items, courses] = await Promise.all([quizzesForTeacher(c.env.DB, teacher.teacherId), coursesForTeacher(c.env.DB, teacher.teacherId)])
-  return c.json({ items, courses: courses.map((course) => ({ id: course.id, title: course.title })), totalCount: items.length })
+  const [items, courses, placements] = await Promise.all([
+    quizzesForTeacher(c.env.DB, teacher.teacherId),
+    coursesForTeacher(c.env.DB, teacher.teacherId),
+    placementOptions(c.env.DB, teacher.teacherId),
+  ])
+  return c.json({ items, courses: courses.map((course) => ({ id: course.id, title: course.title })), ...placements, totalCount: items.length })
 })
 
 app.post('/api/teacher/quizzes', async (c) => {
@@ -1203,6 +1219,8 @@ app.post('/api/teacher/quizzes', async (c) => {
   if (!fields.ok) return invalid(fields.errors)
   const p = fields.patch
   if (Date.parse(p.closesAt!) <= Date.parse(p.opensAt!)) return invalid({ closesAt: 'The quiz must close after it opens.' })
+  const placement = await resolvePlacement(db, courseId, { subjectId: p.subjectId ?? null, lectureId: p.lectureId ?? null })
+  if (!placement.ok) return invalid({ [placement.field]: placement.error })
 
   const quiz = await createQuiz(db, teacher.teacherId, {
     courseId,
@@ -1215,6 +1233,7 @@ app.post('/api/teacher/quizzes', async (c) => {
     passPercent: p.passPercent ?? 50,
     releasePolicy: p.releasePolicy ?? 'IMMEDIATE',
     shuffleQuestions: p.shuffleQuestions ?? false,
+    ...placement.value,
   })
   if (!quiz) return notYours()
   return c.json(quiz, 201)
@@ -1225,6 +1244,7 @@ app.get('/api/teacher/quizzes/:quizId', async (c) => {
   if (!teacher) return noSession()
   const quiz = await quizDetail(c.env.DB, teacher.teacherId, c.req.param('quizId'))
   if (!quiz) return quizNotFound()
+  await notifyQuizResults(c, { quizId: quiz.id })
   return c.json(quiz)
 })
 
@@ -1244,9 +1264,19 @@ app.patch('/api/teacher/quizzes/:quizId', async (c) => {
   const opens = fields.patch.opensAt ?? existing.opensAt
   const closes = fields.patch.closesAt ?? existing.closesAt
   if (Date.parse(closes) <= Date.parse(opens)) return invalid({ closesAt: 'The quiz must close after it opens.' })
+  if (fields.patch.subjectId !== undefined || fields.patch.lectureId !== undefined) {
+    const placement = await resolvePlacement(db, existing.courseId, {
+      subjectId: fields.patch.subjectId !== undefined ? fields.patch.subjectId : existing.subjectId,
+      lectureId: fields.patch.lectureId !== undefined ? fields.patch.lectureId : existing.lectureId,
+    })
+    if (!placement.ok) return invalid({ [placement.field]: placement.error })
+    fields.patch.subjectId = placement.value.subjectId
+    fields.patch.lectureId = placement.value.lectureId
+  }
 
   const updated = await updateQuiz(db, teacher.teacherId, quizId, fields.patch)
   if (!updated) return quizNotFound()
+  await notifyQuizResults(c, { quizId })
   return c.json(updated)
 })
 
@@ -1275,6 +1305,7 @@ app.post('/api/teacher/quizzes/:quizId/close', async (c) => {
   if (!teacher) return noSession()
   const updated = await setQuizClosed(c.env.DB, teacher.teacherId, c.req.param('quizId'), true)
   if (!updated) return quizNotFound()
+  await notifyQuizResults(c, { quizId: updated.id })
   return c.json(updated)
 })
 
@@ -1333,7 +1364,11 @@ app.get('/api/teacher/quiz-attempts/:attemptId', async (c) => {
   return c.json(attempt)
 })
 
-/** Mark one short answer: { points, comment }. Changing a mark already given is allowed. */
+/**
+ * Mark one answer: { points, comment, reason }. Short answers are marked here
+ * and may be re-marked. A score the key gave can be overridden only with a
+ * reason, which is kept in the attempt's override history.
+ */
 app.put('/api/teacher/quiz-attempts/:attemptId/answers/:questionId', async (c) => {
   const teacher = await teacherFrom(c)
   if (!teacher) return noSession()
@@ -1344,12 +1379,18 @@ app.put('/api/teacher/quiz-attempts/:attemptId/answers/:questionId', async (c) =
   if (body.comment !== undefined && typeof body.comment !== 'string') return invalid({ comment: 'The comment must be plain text.' })
   const comment = typeof body.comment === 'string' ? body.comment.trim() : ''
   if (comment.length > 2000) return invalid({ comment: 'Keep the comment under 2,000 characters.' })
+  if (body.reason !== undefined && typeof body.reason !== 'string') return invalid({ reason: 'The reason must be plain text.' })
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+  if (reason && reason.length < 5) return invalid({ reason: 'Give a short reason, at least 5 characters.' })
+  if (reason.length > 500) return invalid({ reason: 'Keep the reason under 500 characters.' })
 
-  const result = await markAnswer(c.env.DB, teacher.teacherId, c.req.param('attemptId'), c.req.param('questionId'), points, comment)
+  const attemptId = c.req.param('attemptId')
+  const result = await markAnswer(c.env.DB, teacher.teacherId, attemptId, c.req.param('questionId'), points, comment, reason)
   if (result.status === 'NOT_FOUND') return quizAttemptNotFound()
   if (result.status === 'NOT_SUBMITTED') return c.json({ error: 'That attempt is still in progress.' }, 409)
-  if (result.status === 'NOT_SHORT_ANSWER') return c.json({ error: 'Only short answers are marked by hand. Choice questions are scored from the key.' }, 409)
+  if (result.status === 'NEEDS_REASON') return invalid({ reason: 'This score came from the answer key. Give a reason for overriding it.' })
   if (result.status === 'OUT_OF_RANGE') return invalid({ points: `Award between 0 and ${result.max} points.` })
+  await notifyQuizResults(c, { attemptId })
   return c.json(result.attempt)
 })
 
@@ -1508,7 +1549,9 @@ app.get('/api/student/quizzes', async (c) => {
   const student = await studentFrom(c)
   if (!student) return noStudentSession()
   c.header('cache-control', 'no-store')
-  return c.json({ items: await quizzesForStudent(c.env.DB, student.id) })
+  const items = await quizzesForStudent(c.env.DB, student.id)
+  await notifyQuizResults(c, { studentId: student.id })
+  return c.json({ items })
 })
 
 app.get('/api/student/quizzes/:quizId', async (c) => {
@@ -1517,6 +1560,7 @@ app.get('/api/student/quizzes/:quizId', async (c) => {
   const quiz = await studentQuiz(c.env.DB, student.id, c.req.param('quizId'))
   c.header('cache-control', 'no-store')
   if (!quiz) return studentQuizNotFound()
+  await notifyQuizResults(c, { studentId: student.id, quizId: quiz.id })
   return c.json(quiz)
 })
 
@@ -1541,7 +1585,7 @@ app.get('/api/student/quiz-attempts/:attemptId', async (c) => {
   return c.json(attempt)
 })
 
-/** Autosave one answer: { value: { optionIds } | { text } }. */
+/** Autosave one answer: { value: { optionIds } | { text } | { number } }. */
 app.put('/api/student/quiz-attempts/:attemptId/answers/:questionId', async (c) => {
   const student = await studentFrom(c)
   if (!student) return noStudentSession()
@@ -1562,6 +1606,7 @@ app.post('/api/student/quiz-attempts/:attemptId/submit', async (c) => {
   c.header('cache-control', 'no-store')
   if (result.status === 'NOT_FOUND') return attemptNotFound()
   if (result.status === 'ALREADY_SUBMITTED') return c.json({ error: 'That attempt has already been handed in.' }, 409)
+  await notifyQuizResults(c, { attemptId: result.attempt.id })
   return c.json(result.attempt)
 })
 
@@ -1588,12 +1633,16 @@ app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 /*
   The cron trigger (every five minutes, see wrangler.jsonc) sends whatever the
   outbox still holds: retries, emails held back by the daily limit, and any
-  that waitUntil did not finish.
+  that waitUntil did not finish. Before that it queues quiz result emails for
+  results that became visible on their own, such as when a quiz closes.
 */
 async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
   ctx.waitUntil(
     (async () => {
       await ensureDatabase(env.DB, { seedDemo: demoEnabled(env) })
+      // Hand in attempts whose time ran out, then queue results that became visible without a request.
+      await sweepExpired(env.DB, {})
+      await notifyQuizResultsScheduled(env.DB, env)
       const result = await deliverOutbox(env.DB, emailSettings(env))
       if (result.sent || result.failed || result.retrying || result.held) console.log('Email run:', JSON.stringify(result))
     })().catch((error) => console.error('Scheduled email run failed:', error)),

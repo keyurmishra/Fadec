@@ -16,6 +16,7 @@
 import type { AttendanceSummaryDTO, MonthlyFigureDTO, MonthlyPointDTO, PerformanceDTO } from '../contracts/attendance'
 import { percentOf, summary } from './attendance'
 import { placeholders, query, type Db } from '../teacher/sql'
+import { releasedSql } from '../teacher/quizzes'
 
 export const PERFORMANCE_MONTHS = 6
 
@@ -87,7 +88,7 @@ export async function performance(db: Db, scope: Scope, labels: Labels, now = ne
       `SELECT substr(t.submitted_at, 1, 7) AS month, SUM(100.0 * t.score / t.max_score) AS total, COUNT(*) AS n
          FROM quiz_attempts t JOIN quizzes z ON z.id = t.quiz_id
         WHERE t.status = 'SUBMITTED' AND t.score IS NOT NULL AND t.max_score > 0 AND t.needs_marking = 0 AND z.published_at IS NOT NULL
-          AND (z.release_policy <> 'AFTER_CLOSE' OR z.status = 'CLOSED' OR z.closes_at <= ?)
+          AND ${releasedSql('?')}
           AND t.submitted_at >= ? AND z.course_id IN (${inCourses}) ${student ? 'AND t.student_id = ?' : ''}
         GROUP BY month`,
       nowIso,

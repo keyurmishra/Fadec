@@ -24,6 +24,7 @@ const PORTAL_NAV = [
   { to: '/learn/courses', label: 'My courses' },
   { to: '/learn/assignments', label: 'Assignments' },
   { to: '/learn/quizzes', label: 'Quizzes' },
+  { to: '/learn/results', label: 'Results' },
   { to: '/learn/timetable', label: 'Timetable' },
   { to: '/learn/progress', label: 'Progress' },
   { to: '/learn/announcements', label: 'Announcements' },

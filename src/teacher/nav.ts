@@ -1,4 +1,4 @@
-import { BookOpen, CalendarDays, ChartColumn, ClipboardList, Layers, LayoutDashboard, ListChecks, Megaphone, Settings, SquareCheck, UserCheck, Users, Video } from 'lucide-react'
+import { BookOpen, CalendarDays, ChartColumn, ClipboardList, Layers, LayoutDashboard, Library, ListChecks, Megaphone, Settings, SquareCheck, Table2, UserCheck, Users, Video } from 'lucide-react'
 
 /*
   The teaching studio's navigation. One list, used by both the desktop rail and
@@ -13,6 +13,8 @@ export const TEACHER_NAV = [
   { to: '/teach/assignments', label: 'Assignments', short: 'Assignments', icon: ClipboardList },
   { to: '/teach/submissions', label: 'Submissions & Evaluation', short: 'Submissions', icon: SquareCheck },
   { to: '/teach/quizzes', label: 'Quizzes & Tests', short: 'Quizzes', icon: ListChecks },
+  { to: '/teach/question-bank', label: 'Question Bank', short: 'Bank', icon: Library },
+  { to: '/teach/results', label: 'Results', short: 'Results', icon: Table2 },
   { to: '/teach/live', label: 'Live Classes', short: 'Live', icon: CalendarDays },
   { to: '/teach/attendance', label: 'Attendance', short: 'Attendance', icon: UserCheck },
   { to: '/teach/students', label: 'Students', short: 'Students', icon: Users },

@@ -57,6 +57,9 @@ import { StudentTimetable } from './learn/pages/Timetable'
 import { StudentProgress } from './learn/pages/Progress'
 import { AdminSessionRegister } from './admin/SessionRegister'
 import { TeacherQuizAttempt } from './teacher/pages/QuizAttempt'
+import { TeacherQuestionBank } from './teacher/pages/QuestionBank'
+import { TeacherResults } from './teacher/pages/Results'
+import { StudentResults } from './learn/pages/Results'
 import { TeacherQuizDetail } from './teacher/pages/QuizDetail'
 import { TeacherQuizzes } from './teacher/pages/Quizzes'
 import { TeacherSubjectDetail } from './teacher/pages/SubjectDetail'
@@ -175,6 +178,7 @@ function AppRoutes() {
             <Route path="courses/:courseId" element={<StudentCourseOutline />} />
             <Route path="timetable" element={<StudentTimetable />} />
             <Route path="progress" element={<StudentProgress />} />
+            <Route path="results" element={<StudentResults />} />
             <Route path="announcements" element={<StudentAnnouncements />} />
             <Route path="lectures/:lectureId" element={<StudentLecture />} />
             <Route path="assignments" element={<StudentAssignments />} />
@@ -207,6 +211,8 @@ function AppRoutes() {
             <Route path="quizzes" element={<TeacherQuizzes />} />
             <Route path="quizzes/:quizId" element={<TeacherQuizDetail />} />
             <Route path="quizzes/:quizId/attempts/:attemptId" element={<TeacherQuizAttempt />} />
+            <Route path="question-bank" element={<TeacherQuestionBank />} />
+            <Route path="results" element={<TeacherResults />} />
             <Route path="live" element={<TeacherLiveClasses />} />
             <Route path="sessions/:sessionId" element={<TeacherSessionRegister />} />
             <Route path="attendance" element={<TeacherAttendance />} />

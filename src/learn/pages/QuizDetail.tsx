@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { Button } from '../../components/Button'
-import { Textarea } from '../../components/Field'
+import { Input, Textarea } from '../../components/Field'
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui'
 import type { StudentQuizAnswerValue, StudentQuizAttemptDTO, StudentQuizDetailDTO, StudentQuizQuestionDTO, StudentQuizSaveAnswerResultDTO } from '../../contracts/quizzes'
 import { cx } from '../../lib/cx'
+import { parseNumber } from '../../lib/parse-number'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { studentApi } from '../../lib/student-api'
 import { STUDENT_ASSIGNMENT_STATUS_META, dateTimeLabel } from '../meta'
@@ -119,7 +120,7 @@ function QuizPage({ quiz, onChanged }: { quiz: StudentQuizDetailDTO; onChanged: 
           <Badge tone={status.tone}>{status.label}</Badge>
         </div>
         <p className="text-[13.5px] text-muted">
-          {quiz.releasePolicy === 'IMMEDIATE' ? 'Results appear as soon as you hand in.' : 'Results appear once the quiz closes.'} Short answers are marked by your teacher first.
+          {quiz.releasePolicy === 'IMMEDIATE' ? 'Results appear as soon as you hand in.' : quiz.releasePolicy === 'MANUAL' ? 'Your teacher releases the results.' : 'Results appear once the quiz closes.'} Short answers are marked by your teacher first.
         </p>
       </header>
 
@@ -187,6 +188,9 @@ function QuizPage({ quiz, onChanged }: { quiz: StudentQuizDetailDTO; onChanged: 
 
 type SaveState = 'saving' | 'saved' | 'error'
 
+/** An answer as sent to the server. `{ number: null }` clears a numerical answer. */
+type OutgoingValue = StudentQuizAnswerValue | { number: null }
+
 const remainingLabel = (ms: number) => {
   const total = Math.max(0, Math.ceil(ms / 1000))
   const h = Math.floor(total / 3600)
@@ -204,6 +208,12 @@ function TakeQuiz({ attempt, quiz, onFinished }: { attempt: StudentQuizAttemptDT
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  /** What a delayed save will send, so a hand-in can flush it first. `{ number: null }` clears a numerical answer. */
+  const pendingValues = useRef<Record<string, OutgoingValue>>({})
+  const [numberTexts, setNumberTexts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(attempt.answers).flatMap(([id, v]) => ('number' in v ? [[id, String(v.number)]] : []))),
+  )
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({})
   const finishing = useRef(false)
   const answersRef = useRef(answers)
   answersRef.current = answers
@@ -212,7 +222,7 @@ function TakeQuiz({ attempt, quiz, onFinished }: { attempt: StudentQuizAttemptDT
   const remaining = deadline - now
 
   const save = useCallback(
-    async (questionId: string, value: StudentQuizAnswerValue) => {
+    async (questionId: string, value: OutgoingValue) => {
       setSaves((s) => ({ ...s, [questionId]: 'saving' }))
       const res = await studentApi.put<StudentQuizSaveAnswerResultDTO>(`/api/student/quiz-attempts/${encodeURIComponent(attempt.id)}/answers/${encodeURIComponent(questionId)}`, { value })
       setSaves((s) => ({ ...s, [questionId]: res.ok ? 'saved' : 'error' }))
@@ -231,7 +241,8 @@ function TakeQuiz({ attempt, quiz, onFinished }: { attempt: StudentQuizAttemptDT
     for (const [questionId, timer] of pending) {
       clearTimeout(timer)
       delete timers.current[questionId]
-      const value = answersRef.current[questionId]
+      const value = pendingValues.current[questionId] ?? answersRef.current[questionId]
+      delete pendingValues.current[questionId]
       if (value) await save(questionId, value)
     }
     const res = await studentApi.post<StudentQuizAttemptDTO>(`/api/student/quiz-attempts/${encodeURIComponent(attempt.id)}/submit`, {})
@@ -266,20 +277,55 @@ function TakeQuiz({ attempt, quiz, onFinished }: { attempt: StudentQuizAttemptDT
     void save(question.id, value)
   }
 
+  function later(questionId: string, value: OutgoingValue) {
+    pendingValues.current[questionId] = value
+    setSaves((s) => ({ ...s, [questionId]: 'saving' }))
+    clearTimeout(timers.current[questionId])
+    timers.current[questionId] = setTimeout(() => {
+      delete timers.current[questionId]
+      delete pendingValues.current[questionId]
+      void save(questionId, value)
+    }, 800)
+  }
+
   function write(question: StudentQuizQuestionDTO, text: string) {
     const value = { text }
     setAnswers((a) => ({ ...a, [question.id]: value }))
-    setSaves((s) => ({ ...s, [question.id]: 'saving' }))
-    clearTimeout(timers.current[question.id])
-    timers.current[question.id] = setTimeout(() => {
-      delete timers.current[question.id]
-      void save(question.id, value)
-    }, 800)
+    later(question.id, value)
+  }
+
+  /** A numerical answer saves once it reads as a number; an empty box clears it. */
+  function writeNumber(question: StudentQuizQuestionDTO, text: string) {
+    setNumberTexts((t) => ({ ...t, [question.id]: text }))
+    if (!text.trim()) {
+      setInvalid((v) => ({ ...v, [question.id]: false }))
+      setAnswers((a) => {
+        const next = { ...a }
+        delete next[question.id]
+        return next
+      })
+      return later(question.id, { number: null })
+    }
+    const n = parseNumber(text)
+    if (n === null) {
+      clearTimeout(timers.current[question.id])
+      delete pendingValues.current[question.id]
+      setSaves((s) => {
+        const next = { ...s }
+        delete next[question.id]
+        return next
+      })
+      return setInvalid((v) => ({ ...v, [question.id]: true }))
+    }
+    setInvalid((v) => ({ ...v, [question.id]: false }))
+    const value = { number: n }
+    setAnswers((a) => ({ ...a, [question.id]: value }))
+    later(question.id, value)
   }
 
   const answered = attempt.questions.filter((q) => {
     const v = answers[q.id]
-    return v && ('optionIds' in v ? v.optionIds.length > 0 : v.text.trim().length > 0)
+    return v && ('optionIds' in v ? v.optionIds.length > 0 : 'text' in v ? v.text.trim().length > 0 : true)
   }).length
   const urgent = remaining < 60_000
 
@@ -315,6 +361,20 @@ function TakeQuiz({ attempt, quiz, onFinished }: { attempt: StudentQuizAttemptDT
 
                 {question.type === 'SHORT_ANSWER' ? (
                   <Textarea label="Your answer" rows={4} value={value && 'text' in value ? value.text : ''} onChange={(e) => write(question, e.target.value)} disabled={submitting} />
+                ) : question.type === 'NUMERICAL' ? (
+                  <div className="flex items-end gap-2">
+                    <Input
+                      label="Your answer"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      className="w-48"
+                      value={numberTexts[question.id] ?? ''}
+                      onChange={(e) => writeNumber(question, e.target.value)}
+                      disabled={submitting}
+                      error={invalid[question.id] ? 'Enter a number, such as 12.5 or -3.' : undefined}
+                    />
+                    {question.unit && <span className="pb-3 text-[14px] text-muted">{question.unit}</span>}
+                  </div>
                 ) : (
                   <div role={question.type === 'MULTIPLE_CHOICE' ? 'group' : 'radiogroup'} aria-labelledby={`q-${question.id}`} className="flex flex-col gap-2">
                     {question.type === 'MULTIPLE_CHOICE' && <p className="text-[12.5px] text-muted">Choose every answer that applies.</p>}
@@ -409,7 +469,7 @@ function AttemptResult({ attempt, quiz }: { attempt: StudentQuizAttemptDTO; quiz
             <Badge tone={result.passed ? 'lime' : 'danger'}>{result.passed ? 'Passed' : `Below the ${quiz.passPercent}% pass mark`}</Badge>
           </div>
         ) : (
-          <Badge tone="amber">{attempt.resultPending === 'MARKING' ? 'Being marked' : 'Results after closing'}</Badge>
+          <Badge tone="amber">{attempt.resultPending === 'MARKING' ? 'Being marked' : attempt.resultPending === 'MANUAL' ? 'Waiting for release' : 'Results after closing'}</Badge>
         )}
       </div>
 
@@ -417,9 +477,13 @@ function AttemptResult({ attempt, quiz }: { attempt: StudentQuizAttemptDTO; quiz
         <p className="text-[13px] text-muted">
           {attempt.resultPending === 'MARKING'
             ? 'Your teacher is marking the written answers. Your score appears here once that is done.'
-            : `Scores and correct answers are released when the quiz closes, ${dateTimeLabel(quiz.closesAt)}.`}
+            : attempt.resultPending === 'MANUAL'
+              ? 'Your teacher releases the results for this quiz. Your score and the correct answers appear here then.'
+              : `Scores and correct answers are released when the quiz closes, ${dateTimeLabel(quiz.closesAt)}.`}
         </p>
       )}
+
+      {result && attempt.regradedAt && <p className="text-[13px] text-muted">Your teacher changed a mark on this attempt on {dateTimeLabel(attempt.regradedAt)}. The score above includes the change.</p>}
 
       {result && (
         <details className="group border-t border-line pt-3">
@@ -440,6 +504,27 @@ function AttemptResult({ attempt, quiz }: { attempt: StudentQuizAttemptDTO; quiz
                   </div>
                   {question.type === 'SHORT_ANSWER' ? (
                     <p className="pl-7 text-[13.5px] whitespace-pre-line">{value && 'text' in value ? value.text : <span className="text-muted">Left blank.</span>}</p>
+                  ) : question.type === 'NUMERICAL' ? (
+                    <div className="flex flex-col gap-1 pl-7 text-[13.5px]">
+                      <span className="flex items-center gap-2">
+                        {r?.isCorrect ? <Check className="size-4 shrink-0 text-lime-ink" aria-hidden /> : <X className="size-4 shrink-0 text-danger" aria-hidden />}
+                        {value && 'number' in value ? (
+                          <span className="figures font-medium">
+                            Your answer: {value.number}
+                            {question.unit ? ` ${question.unit}` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-muted">Left blank.</span>
+                        )}
+                      </span>
+                      {r?.correctNumber && (
+                        <span className="figures pl-6 text-[12.5px] text-muted">
+                          Accepted: {r.correctNumber.value}
+                          {r.correctNumber.tolerance ? ` ±${r.correctNumber.tolerance}` : ''}
+                          {question.unit ? ` ${question.unit}` : ''}
+                        </span>
+                      )}
+                    </div>
                   ) : (
                     <ul className="flex flex-col gap-1 pl-7">
                       {question.options.map((o) => {
