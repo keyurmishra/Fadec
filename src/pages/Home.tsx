@@ -18,10 +18,8 @@ import { DepartureBoard, MagneticAction, Ticker } from '../components/effects'
 const PILLAR_ICON = { video: Video, calendar: CalendarDays, user: UserRound, award: Award }
 
 const TRUST = [
-  { label: 'Approvals', value: 'DGCA-aligned ground school, EASA syllabus' },
+  { label: 'Syllabus', value: 'Built around the DGCA ground-school syllabus' },
   { label: 'Simulator', value: 'A320 fixed-base device, Sim bay 1' },
-  { label: 'Authority', value: 'UK CAA Approved Training Organisation 1187' },
-  { label: 'Quality', value: 'ISO 9001:2015 certified since 2016' },
 ]
 
 export function Home() {
@@ -45,8 +43,8 @@ export function Home() {
               accountable for.
             </p>
             <p className="max-w-[56ch] text-[15.5px] leading-relaxed text-muted">
-              Every subject is written against a licence syllabus — DGCA, EASA or an airline SOP — and every progress
-              test maps back to it. You leave with a training record an authority or an airline can follow without
+              Every subject is built around the DGCA ground-school syllabus, and every progress test maps back to
+              it. You leave with a training record an authority or an airline can follow without
               asking you to explain it.
             </p>
             <div className="flex flex-wrap gap-3">
@@ -168,7 +166,6 @@ export function Home() {
           <SectionHeading
             kicker="Trust signals"
             title="What graduates and employers say"
-            body="1,600 pilots trained since 2011, now flying in airlines, charter, survey and flight instruction."
           />
           <ul className="grid gap-px border border-line bg-line md:grid-cols-3">
             {VOICES.map((v, i) => (

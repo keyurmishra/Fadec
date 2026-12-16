@@ -350,8 +350,8 @@ export function Styleguide() {
             <ProgrammeCard p={PROGRAMMES[0]} />
             <ProgrammeCard p={PROGRAMMES[2]} />
             <Card className="flex flex-col justify-between gap-6 p-6">
-              <Stat value="94%" label="Ground paper first-attempt pass rate" />
-              <Stat value="1:14" label="Instructor to engineer ratio" />
+              <Stat value="5" label="Ground-school subjects" />
+              <Stat value="2" label="Live briefings a week" />
             </Card>
           </div>
           <div className="flex flex-col gap-3">

@@ -34,15 +34,9 @@ export const HERO = {
   body: 'FADEC takes you from first briefing to airline right seat: ground school written to the licence syllabus, live instruction from current captains, simulator sessions and progress tests you can sit from anywhere.',
   primary: { label: 'Browse the course catalogue', to: '/programmes' },
   secondary: { label: 'Book a taster briefing', to: '/events' },
-  credential: 'DGCA-aligned ground school · EASA ATO 1187 · Est. 2011',
+  credential: 'Built around the DGCA ground-school syllabus',
 }
 
-export const STATS = [
-  { value: '8', label: 'Programmes, from first solo to type rating' },
-  { value: '1:9', label: 'Instructor to student ratio' },
-  { value: '94%', label: 'First-attempt pass rate on ground papers' },
-  { value: '1,600', label: 'Pilots trained since 2011' },
-]
 
 export const PILLARS = [
   { icon: 'video', title: 'Live ground school', body: 'Two live briefings a week with a current captain, each recorded and indexed by licence subject.', tone: 'violet' },
@@ -465,3 +459,15 @@ export const FOOTER = {
     { title: 'Students', links: [{ label: 'Student portal', to: '/learn' }, { label: 'Style guide', to: '/styleguide' }] },
   ],
 }
+
+/*
+  The hero's figure strip. Only figures the site itself can stand behind: they are
+  counted from the content above. No pass rates, ratios or alumni totals until the
+  academy has measured them.
+*/
+export const STATS = [
+  { value: String(PROGRAMMES.length), label: 'Programmes, from first solo to type rating' },
+  { value: String(MODES.length), label: 'Ways to study: fully online or hybrid' },
+  { value: '2', label: 'Live briefings a week, each recorded' },
+  { value: String(EVENTS.length), label: 'Free open days, tasters and Q&As listed' },
+]
