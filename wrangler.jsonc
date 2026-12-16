@@ -19,10 +19,10 @@
   // Vars and bindings are not inherited by an environment, so each one lists
   // its own. The schema comes only from migrations/ (`bun run db:migrate:*`).
   //
-  // The staging and production `database_id` values are placeholders (all
-  // zeros, ending 1 and 2). Create each database with
-  // `wrangler d1 create fadec-staging` / `wrangler d1 create fadec-production`
-  // and paste the real ids before migrating or deploying either environment.
+  // The staging `database_id` is the real fadec-staging database. The
+  // production one is still a placeholder (all zeros, ending 2): create it with
+  // `wrangler d1 create fadec-production` and paste the real id before
+  // migrating or deploying production.
   // The local `database_id` is only the name of the file under .wrangler/.
   //
   // Uploaded files (lecture resources, assignment hand-ins) live in an R2
@@ -60,7 +60,7 @@
         {
           "binding": "DB",
           "database_name": "fadec-staging",
-          "database_id": "00000000-0000-0000-0000-000000000001",
+          "database_id": "b9144e4b-de41-4e4b-a35b-9893019d1a17",
           "migrations_dir": "migrations"
         }
       ],
