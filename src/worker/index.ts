@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 
 import type { LatePolicy } from '../contracts/assessment'
 import { EVENTS, PROGRAMMES } from '../content'
-import { validateApplication, validateEmailOnly, validateRsvp, type FieldErrors } from '../shared/validation'
+import { type FieldErrors } from '../shared/validation'
 import {
   assignmentDetail,
   assignmentsForTeacher,
@@ -78,14 +78,13 @@ import { clientIp, FORM_IP, record, retryAfter } from './auth/rate-limit'
 import { auth } from './auth/routes'
 import type { Env } from './env'
 import { readBody } from './http'
+import { saveRsvp, saveSubscriber, submitApplication } from './admissions'
 
 // The Worker in front of the static site. Every form posts here and each route
 // validates its input with the same rules the browser uses. Accounts, sessions,
 // courses, curricula, lectures, subjects, assignments and quizzes live in D1.
-// Applications and RSVPs are validated and answered but not yet stored (M3).
+// Applications, RSVPs and newsletter sign-ups are stored for the academy admin.
 const app = new Hono<{ Bindings: Env }>()
-
-const reference = (prefix: string) => `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
 
 /*
   Anything a route did not expect: a D1 failure, a bug, a malformed stored row.
@@ -178,35 +177,35 @@ app.get('/api/programmes', (c) =>
 
 app.get('/api/events', (c) => c.json({ events: EVENTS.map(({ id, title, type, date, time }) => ({ id, title, type, date, time })) }))
 
-/** Application: the full draft from /apply → { ref }. */
+/** Application: the full draft from /apply → { ref }. Stored for the admin to review. */
 app.post('/api/applications', async (c) => {
   const limited = await formLimit(c)
   if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
-  const errors = validateApplication(body)
-  if (Object.keys(errors).length) return invalid(errors)
-  return c.json({ ok: true, ref: reference('APP') }, 201)
+  const result = await submitApplication(c.env.DB, body)
+  if (!result.ok) return invalid(result.errors)
+  return c.json({ ok: true, ref: result.ref }, 201)
 })
 
-/** Event RSVP: { event, name, email } → { ref }. */
+/** Event RSVP: { event, name, email } → { ref }. The same email for the same event keeps its first reference. */
 app.post('/api/rsvp', async (c) => {
   const limited = await formLimit(c)
   if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
-  const errors = validateRsvp(body)
-  if (Object.keys(errors).length) return invalid(errors)
-  return c.json({ ok: true, ref: reference('RSVP') }, 201)
+  const result = await saveRsvp(c.env.DB, body)
+  if (!result.ok) return invalid(result.errors)
+  return c.json({ ok: true, ref: result.ref }, 201)
 })
 
-/** Newsletter: { email }. */
+/** Newsletter: { email }. Saved, nothing is sent yet. */
 app.post('/api/subscribe', async (c) => {
   const limited = await formLimit(c)
   if (limited) return limited
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
-  const errors = validateEmailOnly(body)
+  const errors = await saveSubscriber(c.env.DB, body)
   if (Object.keys(errors).length) return invalid(errors)
   return c.json({ ok: true })
 })

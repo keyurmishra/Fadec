@@ -35,7 +35,7 @@ const FIELD_STEP: Record<string, number> = {
 
 export function Apply() {
   useDocumentTitle('Apply')
-  const { draft, draftStep, updateDraft, submitApplication } = useStore()
+  const { draft, draftStep, updateDraft, clearDraft } = useStore()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const [step, setStep] = useState(draftStep)
@@ -95,9 +95,8 @@ export function Apply() {
       setFormError(res.error)
       return
     }
-    const app = { ref: res.data.ref, programme: draft.programme, cohort: draft.cohort, name: `${draft.firstName} ${draft.lastName}`.trim(), email: draft.email, submittedAt: Date.now() }
-    submitApplication(app)
-    setDone(app)
+    setDone({ ref: res.data.ref, programme: draft.programme, cohort: draft.cohort, email: draft.email })
+    clearDraft()
     toast('Application submitted')
     window.scrollTo({ top: 0 })
   }
@@ -120,7 +119,8 @@ export function Apply() {
                 Application received
               </h1>
               <p className="text-[16px] leading-relaxed text-muted">
-                Thanks. Your reference is <strong className="figures font-mono text-fg">{done.ref}</strong>. We have sent a copy to {done.email}. Admissions will be in touch within ten working days about {p?.title}
+                Thanks. Your application is saved with the academy. Your reference is <strong className="figures font-mono text-fg">{done.ref}</strong>: note it down, because
+                no confirmation email is sent yet. Admissions will contact you at {done.email} about {p?.title}
                 {c ? `, ${c.label}` : ''}.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">

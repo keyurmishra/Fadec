@@ -355,9 +355,9 @@ export function Styleguide() {
             </Card>
           </div>
           <div className="flex flex-col gap-3">
-            <EventCard ev={EVENTS[0]} going={false} onRsvp={() => {}} onCancel={() => {}} />
-            <EventCard ev={EVENTS[1]} going onRsvp={() => {}} onCancel={() => {}} />
-            <EventCard ev={EVENTS[3]} going={false} onRsvp={() => {}} onCancel={() => {}} />
+            <EventCard ev={EVENTS[0]} going={false} onRsvp={() => {}} />
+            <EventCard ev={EVENTS[1]} going onRsvp={() => {}} />
+            <EventCard ev={EVENTS[3]} going={false} onRsvp={() => {}} />
           </div>
         </Block>
 

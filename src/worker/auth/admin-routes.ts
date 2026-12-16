@@ -19,6 +19,7 @@ import {
   accountById,
   adminActions,
   auditStatement,
+  createAccount,
   listAccounts,
   normaliseEmail,
   passwordLinkStatements,
@@ -28,7 +29,7 @@ import {
   userByEmail,
   userById,
 } from './accounts'
-import { newId } from './crypto'
+import { admissionsAdmin } from '../admissions-routes'
 import { adminFrom, callerFrom, type Caller } from './identity'
 import { revokeAllStatement } from './sessions'
 
@@ -61,6 +62,9 @@ const profileInput = (body: Record<string, unknown>) => ({
 
 const describeRoles = (roles: AssignableRole[]) => (roles.length ? roles.join(', ') : 'no roles')
 
+// Applications, RSVPs and newsletter sign-ups, behind the same admin check.
+admin.route('/', admissionsAdmin)
+
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')
   return c.json({ items: await listAccounts(c.env.DB) })
@@ -88,21 +92,9 @@ admin.post('/accounts', async (c) => {
   if (!roles || roles.length === 0) errors.roles = 'Choose at least one role.'
   if (Object.keys(errors).length) return invalid(errors)
 
-  const now = Date.now()
-  const user = { id: newId('usr'), email, name }
-  const profiles = await profileStatements(db, user, roles!, profileInput(body), now)
-  if (profiles.problems.length) return invalid(Object.fromEntries(profiles.problems.map((p) => [p.field, p.message])))
-
-  const link = await passwordLinkStatements(db, user.id, 'SET_UP', actor.user.id, origin(c.req.url), now)
-  await db.batch([
-    db.prepare(`INSERT INTO users (id, email, name, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'ACTIVE', ?4, ?4)`).bind(user.id, email, name, iso(now)),
-    ...roleStatements(db, user.id, roles!, actor.user.id, now),
-    ...profiles.statements,
-    ...link.statements,
-    auditStatement(db, actor.user.id, 'ACCOUNT_CREATED', user.id, `Roles: ${describeRoles(roles!)}`, now),
-    auditStatement(db, actor.user.id, 'PASSWORD_LINK_CREATED', user.id, 'Set-up link', now + 1),
-  ])
-  return c.json({ account: await accountById(db, user.id), link: link.link }, 201)
+  const created = await createAccount(db, actor.user.id, { email, name, roles: roles!, ...profileInput(body) }, origin(c.req.url))
+  if (!created.ok) return invalid(Object.fromEntries(created.problems.map((p) => [p.field, p.message])))
+  return c.json({ account: created.account, link: created.link }, 201)
 })
 
 admin.patch('/accounts/:userId', async (c) => {

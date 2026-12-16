@@ -20,8 +20,7 @@ import { validateRsvp } from '../shared/validation'
 export function Events() {
   useDocumentTitle('Events')
   const [params, setParams] = useSearchParams()
-  const { rsvps, cancelRsvp } = useStore()
-  const toast = useToast()
+  const { rsvps } = useStore()
   const type = params.get('type') as EventType | null
   const mine = params.get('mine') === '1'
   const [target, setTarget] = useState<Event | null>(null)
@@ -90,10 +89,6 @@ export function Events() {
                         ev={ev}
                         going={rsvps.some((r) => r.event === ev.id)}
                         onRsvp={() => setTarget(ev)}
-                        onCancel={() => {
-                          cancelRsvp(ev.id)
-                          toast(`RSVP cancelled: ${ev.title}`)
-                        }}
                       />
                     </Reveal>
                   ))}
@@ -146,7 +141,7 @@ function RsvpModal({ ev, onClose }: { ev: Event | null; onClose: () => void }) {
       return
     }
     addRsvp({ ref: res.data.ref, event: ev.id, name: name.trim(), email: email.trim() })
-    toast(`You’re going: ${ev.title}`)
+    toast(`Place saved: ${ev.title}. Reference ${res.data.ref}`)
     onClose()
   }
 
@@ -155,7 +150,7 @@ function RsvpModal({ ev, onClose }: { ev: Event | null; onClose: () => void }) {
       {ev && (
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
           <p className="text-[14.5px] text-muted">
-            {fmtDate(ev.date, { weekday: 'long', day: 'numeric', month: 'long' })}, {ev.time}, {ev.length}. We email the joining link the day before.
+            {fmtDate(ev.date, { weekday: 'long', day: 'numeric', month: 'long' })}, {ev.time}, {ev.length}. Your place is saved with the academy, and admissions will send you the joining link.
           </p>
           <Input label="Your name" autoComplete="name" value={name} error={errors.name} onChange={(e) => setName(e.target.value)} data-autofocus />
           <Input label="Email" type="email" autoComplete="email" value={email} error={errors.email} onChange={(e) => setEmail(e.target.value)} />

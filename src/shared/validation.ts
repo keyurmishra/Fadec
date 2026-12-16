@@ -76,6 +76,7 @@ export const EMPTY_DRAFT: ApplicationDraft = {
 
 export const STATEMENT_MIN = 150
 export const STATEMENT_MAX = 2500
+export const EXPERIENCE_MAX = 1500
 
 export function validateStep(step: number, d: Partial<ApplicationDraft>): FieldErrors {
   const e: FieldErrors = {}
@@ -90,7 +91,9 @@ export function validateStep(step: number, d: Partial<ApplicationDraft>): FieldE
   }
   if (step === 1) {
     if (str(d.firstName).length < 1) e.firstName = 'Enter your first name.'
+    else if (str(d.firstName).length > 60) e.firstName = 'Use at most 60 characters.'
     if (str(d.lastName).length < 1) e.lastName = 'Enter your last name.'
+    else if (str(d.lastName).length > 60) e.lastName = 'Use at most 60 characters.'
     if (!EMAIL.test(str(d.email))) e.email = 'Enter a valid email address.'
     if (str(d.phone) && !/^[+\d][\d\s()-]{6,}$/.test(str(d.phone))) e.phone = 'Enter a phone number with digits only.'
     if (!str(d.country)) e.country = 'Choose your country of residence.'
@@ -109,6 +112,7 @@ export function validateStep(step: number, d: Partial<ApplicationDraft>): FieldE
     if (!hours) e.loggedHours = 'Enter your total logged hours, or 0.'
     else if (!/^\d{1,5}$/.test(hours)) e.loggedHours = 'Enter whole hours only, for example 45.'
     else if (Number(hours) > 20000) e.loggedHours = 'Check the total: that is more than 20,000 hours.'
+    if (str(d.experience).length > EXPERIENCE_MAX) e.experience = `Keep it under ${EXPERIENCE_MAX} characters.`
   }
   if (step === 3) {
     const len = str(d.statement).length

@@ -22,7 +22,7 @@ export type { Db } from './sql'
  * The newest migration this code needs. Bump it in the same change that adds a
  * file to migrations/: a test fails if the two disagree.
  */
-export const REQUIRED_MIGRATION = '0002_accounts.sql'
+export const REQUIRED_MIGRATION = '0003_admissions.sql'
 
 /** The database is reachable but has not had REQUIRED_MIGRATION applied. */
 export class DatabaseNotMigrated extends Error {

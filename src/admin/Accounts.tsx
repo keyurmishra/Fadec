@@ -330,7 +330,7 @@ function AccountForm({ account, self = false, onClose, onCreated, onSaved }: For
   )
 }
 
-function LinkModal({ value, onClose }: { value: { link: PasswordLinkDTO; account: AdminAccountDTO }; onClose: () => void }) {
+export function LinkModal({ value, onClose }: { value: { link: PasswordLinkDTO; account: AdminAccountDTO }; onClose: () => void }) {
   const toast = useToast()
   const { link, account } = value
 

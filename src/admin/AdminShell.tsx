@@ -10,10 +10,15 @@ import { cx } from '../lib/cx'
 import { signOut, SIGN_IN } from '../lib/auth-api'
 
 /*
-  The academy admin workspace: for now one screen, Accounts. Application
-  review (M3) and further admin screens join this navigation as they are built.
+  The academy admin workspace: applications from the website, accounts, and
+  event and newsletter sign-ups. Further admin screens join this navigation as
+  they are built.
 */
-const NAV = [{ to: '/admin/accounts', label: 'Accounts' }] as const
+const NAV = [
+  { to: '/admin/applications', label: 'Applications' },
+  { to: '/admin/accounts', label: 'Accounts' },
+  { to: '/admin/sign-ups', label: 'Sign-ups' },
+] as const
 
 export function AdminShell() {
   const { session } = useSession()
