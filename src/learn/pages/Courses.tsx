@@ -6,12 +6,13 @@ import { Button } from '../../components/Button'
 import { Badge, Card, EmptyState, Skeleton } from '../../components/ui'
 import type { StudentCoursesDTO } from '../../contracts/enrolment'
 import { studentApi } from '../../lib/student-api'
+import { LectureProgress } from '../components/LectureProgress'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 
 /*
   /learn/courses: the published courses the student is enrolled on, with what
-  is open on each. Courses still being prepared are counted, not named. Lecture
-  playback is not built yet, and the page says so.
+  is open on each and how many lectures the student has completed. Courses
+  still being prepared are counted, not named.
 */
 type Load = { status: 'loading' } | { status: 'ready'; data: StudentCoursesDTO } | { status: 'error'; error: string }
 
@@ -84,9 +85,14 @@ export function StudentCourses() {
                   <p className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
                     {c.category} · {LEVEL[c.level] ?? c.level}
                   </p>
-                  <h2 className="font-display text-[22px] leading-snug">{c.title}</h2>
+                  <h2 className="font-display text-[22px] leading-snug">
+                    <Link to={`/learn/courses/${c.courseId}`} className="underline decoration-transparent underline-offset-4 hover:decoration-amber">
+                      {c.title}
+                    </Link>
+                  </h2>
                   <p className="text-[14px] leading-relaxed text-muted">{c.summary}</p>
                   <p className="text-[13px] text-muted">With {c.instructorName}</p>
+                  <LectureProgress progress={c.lectures} compact />
                   <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[13px]">
                     <Link to="/learn/assignments" className="underline-offset-2 hover:underline">
                       <Badge tone={c.openAssignments ? 'amber' : 'neutral'}>
@@ -98,7 +104,12 @@ export function StudentCourses() {
                         {c.openQuizzes} open quiz{c.openQuizzes === 1 ? '' : 'zes'}
                       </Badge>
                     </Link>
-                    <span className="text-[12px] text-muted">Lectures in the portal: not built yet</span>
+                    <Link
+                      to={`/learn/courses/${c.courseId}`}
+                      className="ml-auto text-[13px] font-medium underline decoration-line-strong underline-offset-4 hover:decoration-amber"
+                    >
+                      Open course
+                    </Link>
                   </div>
                 </Card>
               </li>

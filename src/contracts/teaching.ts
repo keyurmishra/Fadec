@@ -10,6 +10,7 @@
 import type { AuditStamp, Id, IsoDateTime, MoneyDTO } from './common'
 import type { LatePolicy } from './assessment'
 import type { ChapterDTO, CourseStatus, InstructorSummaryDTO, LessonDTO, SectionDTO } from './catalog'
+import type { LectureProgressStatsDTO, LectureVideoDTO } from './lectures'
 
 /** Who the teaching studio is signed in as. */
 export type TeacherIdentityDTO = {
@@ -89,19 +90,6 @@ export type LectureAvailabilityDTO = {
   status: LectureAvailabilityStatus
 }
 
-export type LectureWatchStatsDTO = {
-  enrolled: number
-  started: number
-  completed: number
-  /** 0–100, completed learners over enrolments on the course. */
-  completionPercent: number
-  averageWatchMinutes: number
-  /** 0–100 of the lecture's length. */
-  averageWatchPercent: number
-  /** Daily starts for the last seven days, oldest first. */
-  trend: Array<{ date: string; starts: number }>
-}
-
 /** One row of the Lectures & Videos list. */
 export type TeacherLectureSummaryDTO = {
   id: Id
@@ -114,13 +102,15 @@ export type TeacherLectureSummaryDTO = {
   estimatedMinutes: number
   status: 'DRAFT' | 'PUBLISHED'
   mediaStatus: 'READY' | 'PROCESSING' | 'NONE'
+  /** How the saved video link plays in the portal, or null when there is none. */
+  videoKind: LectureVideoDTO['kind'] | null
   isPreview: boolean
   resourceCount: number
   /**
-   * 0–100, watch completion. Null while viewing is not recorded: the portal has
-   * no lecture playback yet, so there is nothing to measure.
+   * 0–100, enrolled students who marked the lecture complete. Null when nobody
+   * is enrolled on the course. FADEC does not measure watch time.
    */
-  watchCompletionPercent: number | null
+  completionPercent: number | null
   availabilityStatus: LectureAvailabilityStatus
   updatedAt: IsoDateTime
 }
@@ -139,8 +129,12 @@ export type TeacherLectureDetailDTO = TeacherLectureSummaryDTO & {
   body: string | null
   resources: LectureResourceDTO[]
   availability: LectureAvailabilityDTO
-  /** Null while viewing is not recorded; the shape is kept for when it is. */
-  watch: LectureWatchStatsDTO | null
+  /** Opened and completed counts from the student portal. */
+  progress: LectureProgressStatsDTO
+  /** The saved video link, or null. */
+  videoUrl: string | null
+  /** How the student portal will play `videoUrl`. Null when there is none. */
+  video: LectureVideoDTO | null
   courseStatus: CourseStatus
   /** Null until a video has been processed to READY. */
   media: { assetId: Id; durationSeconds: number | null } | null

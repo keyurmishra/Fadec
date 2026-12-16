@@ -348,10 +348,11 @@ export async function publishValidation(
 ): Promise<PublishValidationDTO> {
   const [outline, rows] = await Promise.all([
     outlineFor(db, courseId),
-    query<{ status: string; media_status: string }>(db, `SELECT status, media_status FROM lessons WHERE course_id = ?1`, courseId),
+    query<{ status: string; kind: string; media_status: string; video_url: string | null }>(db, `SELECT status, kind, media_status, video_url FROM lessons WHERE course_id = ?1`, courseId),
   ])
   const publishedRows = rows.filter((row) => row.status === 'PUBLISHED')
-  const mediaReady = publishedRows.every((row) => row.media_status === 'READY')
+  // A text lecture needs no video. A video lecture needs a link (or, in seed data, media marked ready).
+  const mediaReady = publishedRows.every((row) => row.kind === 'TEXT' || !!row.video_url || row.media_status === 'READY')
 
   const requirements: PublishRequirementDTO[] = [
     { key: 'title', label: 'Course title', satisfied: course.title.trim().length > 2 },
@@ -365,7 +366,7 @@ export async function publishValidation(
       satisfied: publishedRows.length > 0,
       detail: publishedRows.length ? undefined : 'Lectures added in the builder start as drafts.',
     },
-    { key: 'mediaReady', label: 'Published lectures have ready media', satisfied: mediaReady, detail: mediaReady ? undefined : 'One or more published lectures wait on processing.' },
+    { key: 'mediaReady', label: 'Published video lectures have a video', satisfied: mediaReady, detail: mediaReady ? undefined : 'One or more published video lectures have no video link.' },
   ]
 
   return { canPublish: requirements.every((r) => r.satisfied), requirements }

@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Check, Link2, Plus, RotateCw, Trash2, X } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, ExternalLink, Link2, Plus, RotateCw, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -7,7 +7,8 @@ import { Checkbox, Input, Select } from '../../components/Field'
 import { Modal } from '../../components/Modal'
 import { useToast } from '../../components/Toast'
 import { Badge, EmptyState, Skeleton, type Tone } from '../../components/ui'
-import type { LectureResourceDTO, LectureWatchStatsDTO, TeacherLectureDetailDTO } from '../../contracts/teaching'
+import type { LectureProgressStatsDTO, LectureVideoDTO } from '../../contracts/lectures'
+import type { LectureResourceDTO, TeacherLectureDetailDTO } from '../../contracts/teaching'
 import { cx } from '../../lib/cx'
 import { teacherApi } from '../../lib/teacher-api'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
@@ -15,7 +16,7 @@ import { PageHeader, Panel, ProgressBar } from '../components/ui'
 
 /*
   One lecture, everything about it: editable details, attached resources, the
-  availability window, the video's processing state and the watch numbers.
+  availability window, the video link and the progress students report.
 
   The detail endpoint is the only source of truth. Every mutation answers with
   the fresh lecture, so the form, the checklist and the statistics cannot drift
@@ -23,10 +24,17 @@ import { PageHeader, Panel, ProgressBar } from '../components/ui'
 */
 type Load = { status: 'loading' } | { status: 'ready'; data: TeacherLectureDetailDTO } | { status: 'error'; error: string; code: number }
 
-const MEDIA_META: Record<TeacherLectureDetailDTO['mediaStatus'], { label: string; tone: Tone }> = {
-  READY: { label: 'Ready', tone: 'lime' },
-  PROCESSING: { label: 'Processing', tone: 'blue' },
-  NONE: { label: 'Not attached', tone: 'neutral' },
+const PROVIDER_LABEL: Record<Extract<LectureVideoDTO, { kind: 'EMBED' }>['provider'], string> = {
+  YOUTUBE: 'YouTube (privacy-enhanced mode)',
+  VIMEO: 'Vimeo',
+  DRIVE: 'Google Drive',
+}
+
+/** How the student portal will play the saved link, as the server decided it. */
+function videoSummary(video: LectureVideoDTO | null): { label: string; tone: Tone; detail: string } {
+  if (!video) return { label: 'No video link', tone: 'neutral', detail: 'Students see the notes and resources only.' }
+  if (video.kind === 'EMBED') return { label: 'Plays in the portal', tone: 'lime', detail: `Embedded from ${PROVIDER_LABEL[video.provider]}.` }
+  return { label: 'Opens in a new tab', tone: 'amber', detail: `${video.host} is not one of the embedded services, so students get a link to it.` }
 }
 
 const RESOURCE_KINDS: { value: LectureResourceDTO['kind']; label: string }[] = [
@@ -55,13 +63,16 @@ export function TeacherLectureDetail() {
 
   const [state, setState] = useState<Load>({ status: 'loading' })
   const [reload, setReload] = useState(0)
-  const [busy, setBusy] = useState<'details' | 'availability' | 'publish' | 'resource' | null>(null)
+  const [busy, setBusy] = useState<'details' | 'video' | 'availability' | 'publish' | 'resource' | null>(null)
   const [actionError, setActionError] = useState('')
 
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
   const [notes, setNotes] = useState('')
   const [detailError, setDetailError] = useState('')
+
+  const [videoUrl, setVideoUrl] = useState('')
+  const [videoError, setVideoError] = useState('')
 
   const [from, setFrom] = useState('')
   const [until, setUntil] = useState('')
@@ -82,6 +93,8 @@ export function TeacherLectureDetail() {
     setTitle(data.title)
     setMinutes(String(data.estimatedMinutes))
     setNotes(data.body ?? '')
+    setVideoUrl(data.videoUrl ?? '')
+    setVideoError('')
     setFrom(toInput(data.availability.availableFrom))
     setUntil(toInput(data.availability.availableUntil))
     setIsPreview(data.isPreview)
@@ -142,10 +155,26 @@ export function TeacherLectureDetail() {
     const data = await send('PATCH', base, {
       title: clean,
       estimatedMinutes: mins,
-      ...(state.data.kind === 'TEXT' ? { body: notes } : {}),
+      body: notes,
     })
     setBusy(null)
     if (data) toast('Lecture saved')
+  }
+
+  async function saveVideo() {
+    setVideoError('')
+    setActionError('')
+    setBusy('video')
+    const res = await teacherApi.patch<TeacherLectureDetailDTO>(base, { videoUrl: videoUrl.trim() || null })
+    setBusy(null)
+    if (!res.ok) {
+      if (res.fieldErrors?.videoUrl) setVideoError(res.fieldErrors.videoUrl)
+      else setActionError(res.error)
+      return
+    }
+    setState({ status: 'ready', data: res.data })
+    hydrate(res.data)
+    toast(res.data.videoUrl ? 'Video link saved' : 'Video link removed')
   }
 
   async function saveAvailability() {
@@ -247,7 +276,8 @@ export function TeacherLectureDetail() {
   }
 
   const lecture = state.data
-  const media = MEDIA_META[lecture.mediaStatus]
+  const video = videoSummary(lecture.video)
+  const videoDirty = videoUrl.trim() !== (lecture.videoUrl ?? '')
   const unmet = lecture.publish.requirements.filter((r) => !r.satisfied)
   const isPublished = lecture.status === 'PUBLISHED'
   const availabilityTone: Tone = lecture.availability.status === 'SCHEDULED' ? 'amber' : lecture.availability.status === 'EXPIRED' ? 'danger' : 'lime'
@@ -319,7 +349,6 @@ export function TeacherLectureDetail() {
                 </div>
               </div>
 
-              {lecture.kind === 'TEXT' && (
                 <div className="flex flex-col gap-2">
                   <label htmlFor="lecture-notes" className="text-[12.5px] font-medium text-fg">
                     Lecture notes
@@ -331,9 +360,13 @@ export function TeacherLectureDetail() {
                     onChange={(e) => setNotes(e.target.value)}
                     className="min-h-40 w-full resize-y rounded-[3px] border border-line-strong bg-surface px-3.5 py-3 text-[14.5px] leading-relaxed text-fg focus:border-amber-deep focus:shadow-[0_0_0_3px_rgb(176_118_28/0.18)] focus:outline-none"
                   />
-                  <p className="text-[12.5px] text-muted">{notes.trim().length} characters. At least 40 are needed before this lecture can be published.</p>
+                  <p className="text-[12.5px] text-muted">
+                    {notes.trim().length} characters.{' '}
+                    {lecture.kind === 'TEXT'
+                      ? 'At least 40 are needed before this lecture can be published.'
+                      : 'Optional for a video lecture. Students see them as plain text under the video.'}
+                  </p>
                 </div>
-              )}
 
               {detailError && !detailError.startsWith('Enter a title') && (
                 <p role="alert" className="flex items-center gap-1.5 text-[13px] text-danger">
@@ -439,57 +472,58 @@ export function TeacherLectureDetail() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <Panel title="Video" description="The media attached to this lecture.">
-            <div className="flex flex-col gap-3 px-5 py-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[13px] text-muted">Processing state</span>
-                <Badge tone={media.tone}>{media.label}</Badge>
+          <Panel title="Video" description="A link to the lecture video on a service the academy uses.">
+            {lecture.kind === 'VIDEO' ? (
+              <div className="flex flex-col gap-3 px-5 py-4">
+                <Input
+                  label="Video link"
+                  type="url"
+                  inputMode="url"
+                  placeholder="https://www.youtube.com/watch?v=…"
+                  value={videoUrl}
+                  error={videoError || undefined}
+                  hint="YouTube, Vimeo and Google Drive links play inside the portal. Any other https link opens in a new tab."
+                  onChange={(e) => {
+                    setVideoUrl(e.target.value)
+                    setVideoError('')
+                  }}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="flex items-center gap-2 text-[12.5px] text-muted">
+                    Saved
+                    <Badge tone={video.tone}>{video.label}</Badge>
+                  </span>
+                  <Button size="sm" loading={busy === 'video'} disabled={!videoDirty} onClick={saveVideo}>
+                    Save video link
+                  </Button>
+                </div>
+                <p className="text-[12.5px] leading-relaxed text-muted">{video.detail}</p>
+                {lecture.video && (
+                  <a
+                    href={lecture.video.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="inline-flex w-fit items-center gap-1.5 text-[12.5px] underline decoration-line-strong underline-offset-4 hover:decoration-amber"
+                  >
+                    <ExternalLink className="size-3.5" aria-hidden />
+                    Open the saved link
+                  </a>
+                )}
+                {!lecture.videoUrl && lecture.mediaStatus === 'READY' && (
+                  <p className="border border-dashed border-line-strong bg-bg/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted">
+                    The sample data marks this lecture's media as ready, but there is no video behind it. Students see "No video yet" until you add a link.
+                  </p>
+                )}
+                <p className="text-[11.5px] leading-relaxed text-faint">
+                  Make sure the video's own sharing settings let your students watch it. Uploading video files to FADEC is not part of this build.
+                </p>
               </div>
-              {lecture.kind === 'VIDEO' ? (
-                <>
-                  <dl className="flex flex-col gap-2 text-[12.5px]">
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Asset</dt>
-                      <dd className="figures truncate">{lecture.media ? lecture.media.assetId : '—'}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Runtime</dt>
-                      <dd className="figures">{lecture.media?.durationSeconds ? `${Math.round(lecture.media.durationSeconds / 60)} min` : '—'}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Free preview</dt>
-                      <dd>{lecture.isPreview ? 'Yes' : 'No'}</dd>
-                    </div>
-                  </dl>
-                  {lecture.mediaStatus !== 'READY' && (
-                    <div className="flex flex-col gap-2 border border-dashed border-line-strong bg-bg/60 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted">
-                      <p className="font-medium text-fg">Video upload is not connected in this build</p>
-                      <p>
-                        Attaching a file needs <code className="bg-surface-2 px-1 py-0.5 font-mono text-[11.5px] text-fg">POST /api/teacher/media/uploads</code> to return a
-                        signed direct-to-R2 (or Cloudflare Stream) session, a <code className="bg-surface-2 px-1 py-0.5 font-mono text-[11.5px] text-fg">media_assets</code> row
-                        that moves PROCESSING → READY, and a short-lived <code className="bg-surface-2 px-1 py-0.5 font-mono text-[11.5px] text-fg">PlaybackGrantDTO</code> for
-                        playback.
-                      </p>
-                      <p>Until that endpoint exists this lecture stays unpublishable.</p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-[13px] leading-relaxed text-muted">This is a text lecture: students read the notes above, so no video is required.</p>
-              )}
-            </div>
+            ) : (
+              <p className="px-5 py-4 text-[13px] leading-relaxed text-muted">This is a text lecture: students read the notes, so no video is required.</p>
+            )}
           </Panel>
 
-          {lecture.watch ? (
-            <WatchStats watch={lecture.watch} />
-          ) : (
-            <Panel title="Watch statistics" description="Not recorded yet.">
-              <p className="px-5 py-4 text-[13px] leading-relaxed text-muted">
-                Students cannot play lectures in the portal yet, so nothing records who started or finished this one. Numbers will appear here once lecture playback and progress
-                tracking are built; until then none are shown rather than estimated.
-              </p>
-            </Panel>
-          )}
+          <ProgressStats progress={lecture.progress} published={isPublished} />
 
           <Panel title="Publish checklist" description={lecture.publish.canPublish ? 'Every requirement is met.' : `${unmet.length} requirement${unmet.length === 1 ? '' : 's'} outstanding`}>
             <ul className="flex flex-col divide-y divide-line">
@@ -595,17 +629,15 @@ export function TeacherLectureDetail() {
   )
 }
 
-/** Viewing numbers for a lecture, once the platform records them. */
-function WatchStats({ watch }: { watch: LectureWatchStatsDTO }) {
-  const peakStarts = Math.max(1, ...watch.trend.map((d) => d.starts))
+/** What the student portal records: who opened the lecture and who marked it complete. */
+function ProgressStats({ progress, published }: { progress: LectureProgressStatsDTO; published: boolean }) {
   return (
-    <Panel title="Watch statistics" description="How far students get once the lecture is live.">
-      <dl className="grid grid-cols-2 divide-x divide-y divide-line border-b border-line">
+    <Panel title="Student progress" description="Opened and marked complete by students on this course.">
+      <dl className="grid grid-cols-3 divide-x divide-line border-b border-line">
         {[
-          { k: 'Enrolled', v: String(watch.enrolled) },
-          { k: 'Started', v: String(watch.started) },
-          { k: 'Completed', v: String(watch.completed) },
-          { k: 'Average watch', v: `${watch.averageWatchMinutes} min` },
+          { k: 'Enrolled', v: progress.enrolled },
+          { k: 'Opened', v: progress.opened },
+          { k: 'Completed', v: progress.completed },
         ].map((s) => (
           <div key={s.k} className="flex flex-col gap-1 px-5 py-3">
             <dt className="text-[11.5px] text-muted">{s.k}</dt>
@@ -613,42 +645,22 @@ function WatchStats({ watch }: { watch: LectureWatchStatsDTO }) {
           </div>
         ))}
       </dl>
-
       <div className="flex flex-col gap-1.5 px-5 py-3">
-        <span className="flex items-center justify-between text-[12px] text-muted">
-          <span>Completion</span>
-          <span className="figures">{watch.completionPercent}%</span>
-        </span>
-        <ProgressBar value={watch.completionPercent} label=" " />
-        <span className="text-[11.5px] text-muted">Average student watches {watch.averageWatchPercent}% of the runtime.</span>
-      </div>
-
-      <div className="flex flex-col gap-2 border-t border-line px-5 py-4">
-        <p className="text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">Starts, last 7 days</p>
-        <div className="flex h-20 items-end gap-1.5" aria-hidden>
-          {watch.trend.map((d) => (
-            <span
-              key={d.date}
-              className={cx('block flex-1', d.starts ? 'bg-navy' : 'bg-[rgb(15_33_55/0.12)]')}
-              style={{ height: `${d.starts ? Math.max(4, (d.starts / peakStarts) * 100) : 3}%` }}
-            />
-          ))}
-        </div>
-        <div className="flex gap-1.5">
-          {watch.trend.map((d) => (
-            <span key={d.date} className="flex-1 text-center text-[10.5px] text-faint">
-              {new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}
+        {progress.completionPercent === null ? (
+          <span className="text-[12px] text-muted">No students are enrolled on this course yet.</span>
+        ) : (
+          <>
+            <span className="flex items-center justify-between text-[12px] text-muted">
+              <span>Marked complete</span>
+              <span className="figures">{progress.completionPercent}%</span>
             </span>
-          ))}
-        </div>
-        <ul className="sr-only">
-          {watch.trend.map((d) => (
-            <li key={d.date}>
-              {d.date}: {d.starts} starts
-            </li>
-          ))}
-        </ul>
-        {!watch.started && <p className="text-[11.5px] text-muted">No viewing data yet. Numbers begin once a published video lecture is watched.</p>}
+            <ProgressBar value={progress.completionPercent} label=" " />
+          </>
+        )}
+        <span className="text-[11.5px] leading-relaxed text-muted">
+          {published ? 'Students mark a lecture complete themselves.' : 'Students see this lecture once it is published.'} FADEC cannot see inside an embedded video, so
+          watch time is not tracked.
+        </span>
       </div>
     </Panel>
   )

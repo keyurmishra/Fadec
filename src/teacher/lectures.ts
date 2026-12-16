@@ -8,10 +8,11 @@
   same row, so a subject syllabus link and the course curriculum always read one
   record rather than two copies.
 
-  Watch statistics are not reported. Nothing records a student opening or
-  watching a lecture yet (there is no playback in the portal and no progress
-  table), so the payload carries null rather than numbers. They used to be
-  generated from a hash of the lecture id, which looked like data and was not.
+  Progress comes from lecture_progress, which only the student portal writes:
+  how many enrolled students opened the lecture and how many marked it
+  complete. FADEC cannot see inside an embedded video, so there is no watch
+  time. (Before M5 these figures were null, and earlier still they were
+  generated from a hash of the lecture id, which looked like data and was not.)
 */
 import type { CourseStatus } from '../contracts/catalog'
 import type {
@@ -23,6 +24,7 @@ import type {
 } from '../contracts/teaching'
 import { setLessonStatus } from './curriculum'
 import { execute, newId, nowIso, query, queryOne, type Db } from './sql'
+import { videoFor } from './video'
 
 type LectureRow = {
   id: string
@@ -37,6 +39,7 @@ type LectureRow = {
   media_status: 'READY' | 'PROCESSING' | 'NONE'
   is_preview: number
   body: string | null
+  video_url: string | null
   available_from: string | null
   available_until: string | null
   published_at: string | null
@@ -49,14 +52,21 @@ type LectureRow = {
   enrolled_count: number
   instructor_id: string
   resource_count: number
+  opened_count: number
+  completed_count: number
 }
 
+/* Progress counts only students actively enrolled now, so a withdrawal drops out of both. */
 const SELECT_LECTURE = `
   SELECT l.*, s.title AS section_title, ch.title AS chapter_title,
          c.title AS course_title, c.status AS course_status,
          (SELECT COUNT(*) FROM course_enrolments e WHERE e.course_id = c.id AND e.status = 'ACTIVE') AS enrolled_count,
          c.instructor_id AS instructor_id,
-         (SELECT COUNT(*) FROM lesson_resources r WHERE r.lesson_id = l.id) AS resource_count
+         (SELECT COUNT(*) FROM lesson_resources r WHERE r.lesson_id = l.id) AS resource_count,
+         (SELECT COUNT(*) FROM lecture_progress p JOIN course_enrolments e ON e.student_id = p.student_id AND e.course_id = l.course_id AND e.status = 'ACTIVE'
+           WHERE p.lesson_id = l.id) AS opened_count,
+         (SELECT COUNT(*) FROM lecture_progress p JOIN course_enrolments e ON e.student_id = p.student_id AND e.course_id = l.course_id AND e.status = 'ACTIVE'
+           WHERE p.lesson_id = l.id AND p.completed_at IS NOT NULL) AS completed_count
   FROM lessons l
   JOIN curriculum_sections s ON s.id = l.section_id
   JOIN courses c ON c.id = l.course_id
@@ -71,7 +81,7 @@ type ResourceRow = {
   added_at: string
 }
 
-async function resourcesFor(db: Db, lectureId: string): Promise<LectureResourceDTO[]> {
+export async function resourcesFor(db: Db, lectureId: string): Promise<LectureResourceDTO[]> {
   const rows = await query<ResourceRow>(db, `SELECT id, title, kind, external_url, size_bytes, added_at FROM lesson_resources WHERE lesson_id = ?1 ORDER BY position, id`, lectureId)
   return rows.map((row) => ({ id: row.id, title: row.title, kind: row.kind, externalUrl: row.external_url, sizeBytes: row.size_bytes, addedAt: row.added_at }))
 }
@@ -93,12 +103,12 @@ function validationFor(row: LectureRow, body: string | null): TeacherLectureVali
   ]
 
   if (row.kind === 'VIDEO') {
-    const ready = row.media_status === 'READY'
+    const ready = hasVideo(row)
     requirements.push({
       key: 'mediaReady',
-      label: 'Video attached and processed',
+      label: 'Video link added',
       satisfied: ready,
-      detail: ready ? undefined : 'Media upload is not connected in this build, so no video can be attached yet.',
+      detail: ready ? undefined : 'Add a link to the video on YouTube, Vimeo, Google Drive or another https address.',
     })
   } else {
     const written = (body ?? '').trim().length >= 40
@@ -112,6 +122,11 @@ function validationFor(row: LectureRow, body: string | null): TeacherLectureVali
 
   return { canPublish: requirements.every((r) => r.satisfied), requirements }
 }
+
+/** A video lecture has something to play: a saved link, or (seed data only) media marked ready. */
+const hasVideo = (row: Pick<LectureRow, 'video_url' | 'media_status'>) => !!row.video_url || row.media_status === 'READY'
+
+const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : null)
 
 /** TEXT lectures default to an empty draft rather than null, as the builder expects. */
 const bodyOf = (row: LectureRow) => (row.kind === 'TEXT' ? (row.body ?? '') : row.body)
@@ -128,10 +143,10 @@ function toSummary(row: LectureRow): TeacherLectureSummaryDTO {
     estimatedMinutes: row.estimated_minutes,
     status: row.status,
     mediaStatus: row.media_status,
+    videoKind: videoFor(row.video_url)?.kind ?? null,
     isPreview: !!row.is_preview,
     resourceCount: row.resource_count,
-    // No viewing data is recorded yet; see the note at the top of this file.
-    watchCompletionPercent: null,
+    completionPercent: percent(row.completed_count, row.enrolled_count),
     availabilityStatus: availabilityStatus(row),
     updatedAt: row.updated_at,
   }
@@ -151,7 +166,14 @@ async function buildDetail(db: Db, row: LectureRow): Promise<TeacherLectureDetai
     body,
     resources,
     availability: { availableFrom: row.available_from, availableUntil: row.available_until, status: availability },
-    watch: null,
+    progress: {
+      enrolled: row.enrolled_count,
+      opened: row.opened_count,
+      completed: row.completed_count,
+      completionPercent: percent(row.completed_count, row.enrolled_count),
+    },
+    videoUrl: row.video_url,
+    video: videoFor(row.video_url),
     courseStatus: row.course_status,
     media: row.media_status === 'READY' ? { assetId: `asset-${row.id}`, durationSeconds: row.estimated_minutes * 60 } : null,
     publish: validationFor(row, body),
@@ -215,6 +237,8 @@ export type LecturePatch = {
   estimatedMinutes?: number
   isPreview?: boolean
   body?: string | null
+  /** Already checked by checkVideoLink; null clears it. */
+  videoUrl?: string | null
   availableFrom?: string | null
   availableUntil?: string | null
 }
@@ -243,6 +267,7 @@ export async function applyLecturePatch(db: Db, teacherId: string, lectureId: st
   if (patch.estimatedMinutes !== undefined) push('estimated_minutes', patch.estimatedMinutes)
   if (patch.isPreview !== undefined) push('is_preview', patch.isPreview ? 1 : 0)
   if (patch.body !== undefined) push('body', patch.body)
+  if (patch.videoUrl !== undefined) push('video_url', patch.videoUrl)
   if (patch.availableFrom !== undefined) push('available_from', patch.availableFrom)
   if (patch.availableUntil !== undefined) push('available_until', patch.availableUntil)
   if (sets.length) {

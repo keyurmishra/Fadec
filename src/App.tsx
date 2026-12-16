@@ -29,6 +29,8 @@ import { SubjectDetail as StudentSubjectDetail, Subjects as StudentSubjects } fr
 import { RequireStudent, StudentShell } from './learn/components/StudentShell'
 import { StudentAssignmentDetail } from './learn/pages/AssignmentDetail'
 import { StudentCourses } from './learn/pages/Courses'
+import { StudentCourseOutline } from './learn/pages/CourseOutline'
+import { StudentLecture } from './learn/pages/Lecture'
 import { StudentAssignments } from './learn/pages/Assignments'
 import { StudentQuizDetail } from './learn/pages/QuizDetail'
 import { StudentQuizzes } from './learn/pages/Quizzes'
@@ -154,6 +156,8 @@ function AppRoutes() {
           >
             <Route index element={<Navigate to="/learn/courses" replace />} />
             <Route path="courses" element={<StudentCourses />} />
+            <Route path="courses/:courseId" element={<StudentCourseOutline />} />
+            <Route path="lectures/:lectureId" element={<StudentLecture />} />
             <Route path="assignments" element={<StudentAssignments />} />
             <Route path="assignments/:assignmentId" element={<StudentAssignmentDetail />} />
             <Route path="quizzes" element={<StudentQuizzes />} />

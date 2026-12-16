@@ -177,7 +177,7 @@ describe('the teacher roster and the student’s courses', () => {
     expect(ids).not.toContain('crs-ppl')
     const mcc = res.json.courses.find((c: { courseId: string }) => c.courseId === 'crs-mcc')
     expect(mcc.students).toHaveLength(6)
-    expect(mcc.students[0]).toEqual(expect.objectContaining({ attendancePercent: null, lectureProgressPercent: null, assignmentsHandedIn: expect.any(Number) }))
+    expect(mcc.students[0]).toEqual(expect.objectContaining({ attendancePercent: null, lecturesCompleted: 0, assignmentsHandedIn: expect.any(Number) }))
     expect((await call('/api/teacher/roster')).status).toBe(401)
   })
 
