@@ -23,18 +23,23 @@ afterAll(() => proxy.dispose())
 
 const assets = { fetch: async () => new Response('asset', { status: 200 }) } as unknown as Fetcher
 
-let env: { ASSETS: Fetcher; DB: D1Database; FILES?: R2Bucket; SEED_DEMO?: string } | null = null
+type TestEnv = { ASSETS: Fetcher; DB: D1Database; FILES?: R2Bucket; SEED_DEMO?: string; EMAIL_MODE?: string; EMAIL_FROM?: string; EMAIL_DAILY_CAP?: string; RESEND_API_KEY?: string }
+
+let env: TestEnv | null = null
 
 async function getEnv() {
   if (!env) {
     await applyMigrations(proxy.env.DB)
-    env = { ASSETS: assets, DB: proxy.env.DB, FILES: proxy.env.FILES, SEED_DEMO: 'true' }
+    env = { ASSETS: assets, DB: proxy.env.DB, FILES: proxy.env.FILES, SEED_DEMO: 'true', EMAIL_MODE: 'log', EMAIL_FROM: 'FADEC <no-reply@fadec.example>' }
   }
   return env
 }
 
 /** The test file's own in-memory D1 database, for tests that build or inspect one directly. */
 export const testDb = () => proxy.env.DB
+
+/** The email settings the test environment's routes use (LOG mode). */
+export const testEmailSettings = () => ({ mode: 'LOG' as const, from: 'FADEC <no-reply@fadec.example>', dailyCap: 100, apiKey: null })
 
 /** The test file's own in-memory R2 bucket. */
 export const testFiles = () => proxy.env.FILES
@@ -57,18 +62,21 @@ type CallOptions = {
   form?: FormData
   /** Replace the R2 binding: null leaves the environment without one. */
   files?: R2Bucket | null
+  /** Override email settings, such as { EMAIL_MODE: 'off' }. */
+  email?: Partial<Pick<TestEnv, 'EMAIL_MODE' | 'EMAIL_FROM' | 'EMAIL_DAILY_CAP' | 'RESEND_API_KEY'>>
 }
 
 let nextIp = 1
 const freshIp = () => `198.51.100.${nextIp++ % 250}-${nextIp}`
 
 /** Sends one request through the app and returns the status, headers and parsed JSON. */
-export async function call(path: string, { method, body, rawBody, cookie, contentType, db, seedDemo, ip, headers: extra, form, files }: CallOptions = {}) {
+export async function call(path: string, { method, body, rawBody, cookie, contentType, db, seedDemo, ip, headers: extra, form, files, email }: CallOptions = {}) {
   const base = await getEnv()
   let bindings = base
   if (db) bindings = { ...bindings, DB: db }
   if (seedDemo !== undefined) bindings = { ...bindings, SEED_DEMO: seedDemo ?? undefined }
   if (files !== undefined) bindings = { ...bindings, FILES: files ?? undefined }
+  if (email) bindings = { ...bindings, ...email }
   const headers = new Headers(extra)
   if (cookie) headers.set('cookie', cookie)
   headers.set('cf-connecting-ip', ip ?? freshIp())

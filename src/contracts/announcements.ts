@@ -7,8 +7,8 @@
   published. Students never see drafts. A withdrawn announcement is hidden
   from readers but kept on the record.
 
-  "Read" means the reader opened it in the portal, nothing more. No email or
-  other delivery exists yet: that waits for an approved provider.
+  "Read" means the reader opened it in the portal, nothing more. Publishing
+  also emails the audience once (M9, see contracts/email.ts).
 
   The server derives the pin (a pin lasts PIN_DAYS from when it was set),
   read counts, the audience and what each caller may change.

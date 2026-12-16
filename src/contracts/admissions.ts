@@ -82,7 +82,8 @@ export type ApplicationDTO = ApplicationSummaryDTO & {
 }
 
 /** POST /api/admin/applications/:id/status. */
-export type ChangeApplicationStatusRequestDTO = { status: ApplicationStatus; note?: string }
+/** notify: email the applicant about an accept or reject. Defaults to true (M9). */
+export type ChangeApplicationStatusRequestDTO = { status: ApplicationStatus; note?: string; notify?: boolean }
 
 /** POST /api/admin/applications/:id/notes. */
 export type AddApplicationNoteRequestDTO = { note: string }

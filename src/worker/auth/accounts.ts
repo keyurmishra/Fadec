@@ -21,10 +21,12 @@ import type {
   UserDTO,
   WorkspaceRole,
 } from '../../contracts/auth'
+import type { EmailMode, LinkEmailDTO } from '../../contracts/email'
 import type { StudentIdentityDTO } from '../../contracts/learning'
 import type { TeacherIdentityDTO } from '../../contracts/teaching'
 import { query, queryOne, type Db } from '../../teacher/sql'
 import { newId, randomToken, sha256Hex } from './crypto'
+import { passwordLinkEmail } from '../notifications'
 import { revokeAllStatement } from './sessions'
 
 export const ROLES: AssignableRole[] = ['ACADEMY_ADMIN', 'TEACHER', 'STUDENT']
@@ -110,6 +112,9 @@ export async function studentForUser(db: Db, userId: string): Promise<StudentIde
 
 /* ------------------------------ password links ------------------------------ */
 
+/** What the admin is told about the emailed copy of a link. */
+export const linkEmail = (mode: EmailMode, to: string): LinkEmailDTO => ({ status: mode === 'OFF' ? 'NOT_SENT' : 'QUEUED', to })
+
 export type LinkRow = { id: string; user_id: string; purpose: PasswordLinkPurpose; expires_at: string }
 
 /**
@@ -120,14 +125,15 @@ export type LinkRow = { id: string; user_id: string; purpose: PasswordLinkPurpos
 export async function passwordLinkStatements(db: Db, userId: string, purpose: PasswordLinkPurpose, createdBy: string | null, origin: string, now = Date.now()) {
   const token = randomToken()
   const expiresAt = now + (purpose === 'SET_UP' ? SET_UP_LINK_TTL_MS : RESET_LINK_TTL_MS)
+  const id = newId('pwl')
   const statements = [
     db.prepare(`UPDATE password_links SET expires_at = ?2 WHERE user_id = ?1 AND used_at IS NULL AND expires_at > ?2`).bind(userId, iso(now)),
     db
       .prepare(`INSERT INTO password_links (id, token_hash, user_id, purpose, created_by, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`)
-      .bind(newId('pwl'), await sha256Hex(token), userId, purpose, createdBy, iso(now), iso(expiresAt)),
+      .bind(id, await sha256Hex(token), userId, purpose, createdBy, iso(now), iso(expiresAt)),
   ]
   const link: PasswordLinkDTO = { url: `${origin}/account/password#token=${token}`, purpose, expiresAt: iso(expiresAt) }
-  return { statements, link }
+  return { id, statements, link }
 }
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/
@@ -306,7 +312,9 @@ export async function createAccount(
   origin: string,
   extra: (userId: string) => D1PreparedStatement[] = () => [],
   now = Date.now(),
-): Promise<{ ok: false; problems: ProfileProblem[] } | { ok: true; account: AdminAccountDTO; link: PasswordLinkDTO }> {
+  /** This environment's email mode: the set-up link is also emailed (kept as skipped when email is off). */
+  mail: EmailMode | null = null,
+): Promise<{ ok: false; problems: ProfileProblem[] } | { ok: true; account: AdminAccountDTO; link: PasswordLinkDTO; email: LinkEmailDTO | null }> {
   const user = { id: newId('usr'), email: normaliseEmail(input.email), name: input.name }
   const profiles = await profileStatements(db, user, input.roles, { teacher: input.teacher, student: input.student }, now)
   if (profiles.problems.length) return { ok: false, problems: profiles.problems }
@@ -319,6 +327,7 @@ export async function createAccount(
     ...extra(user.id),
     auditStatement(db, actorId, 'ACCOUNT_CREATED', user.id, `Roles: ${describeRoles(input.roles)}`, now),
     auditStatement(db, actorId, 'PASSWORD_LINK_CREATED', user.id, 'Set-up link', now + 1),
+    ...(mail ? [passwordLinkEmail(db, mail, user, link.link, link.id, now)] : []),
   ])
-  return { ok: true, account: (await accountById(db, user.id))!, link: link.link }
+  return { ok: true, account: (await accountById(db, user.id))!, link: link.link, email: mail ? linkEmail(mail, user.email) : null }
 }

@@ -32,7 +32,17 @@
   // `wrangler r2 bucket create fadec-files-staging` and
   // `wrangler r2 bucket create fadec-files-production`. The buckets stay
   // private: files are only served through the Worker, after its checks.
-  "vars": { "SEED_DEMO": "true" },
+  //
+  // Email (M9) goes through an outbox in D1. EMAIL_MODE is "log" locally (the
+  // email is printed to the terminal, nothing is sent), and "off" on staging
+  // and production until a sending domain is verified. To send for real, set
+  // EMAIL_MODE to "resend" and EMAIL_FROM to an address on the verified
+  // domain, then store the key as a secret, never here:
+  //   bunx wrangler secret put RESEND_API_KEY --env staging
+  //   bunx wrangler secret put RESEND_API_KEY --env production
+  // The cron trigger sends retries and held-back email every five minutes.
+  "vars": { "SEED_DEMO": "true", "EMAIL_MODE": "log", "EMAIL_FROM": "FADEC <no-reply@fadec.example>" },
+  "triggers": { "crons": ["*/5 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
@@ -44,7 +54,8 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "fadec-files-local" }],
   "env": {
     "staging": {
-      "vars": { "SEED_DEMO": "true" },
+      "vars": { "SEED_DEMO": "true", "EMAIL_MODE": "off" },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -56,7 +67,8 @@
       "r2_buckets": [{ "binding": "FILES", "bucket_name": "fadec-files-staging" }]
     },
     "production": {
-      "vars": { "SEED_DEMO": "false" },
+      "vars": { "SEED_DEMO": "false", "EMAIL_MODE": "off" },
+      "triggers": { "crons": ["*/5 * * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

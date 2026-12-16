@@ -28,6 +28,9 @@ import type { Caller } from './auth/identity'
 import type { Env } from './env'
 import { apiError, badJson, invalid } from './errors'
 import { readBody, str } from './http'
+import { PROGRAMMES } from '../content'
+import { deliverSoon, emailSettings } from './email'
+import { applicationDecisionEmail } from './notifications'
 
 export const admissionsAdmin = new Hono<{ Bindings: Env; Variables: { admin: Caller } }>()
 
@@ -74,6 +77,9 @@ admissionsAdmin.post('/applications/:id/status', async (c) => {
   if (note.length > 2000) errors.note = 'Keep the note under 2,000 characters.'
   if (Object.keys(errors).length) return invalid(errors)
 
+  // The applicant hears about an accept or reject unless the admin unticks it.
+  const notify = (to === 'ACCEPTED' || to === 'REJECTED') && body.notify !== false
+  const eventId = newId('ape')
   const now = Date.now()
   const [update] = await db.batch([
     db.prepare(`UPDATE applications SET status = ?3, updated_at = ?4 WHERE id = ?1 AND status = ?2`).bind(row.id, row.status, to, iso(now)),
@@ -84,9 +90,14 @@ admissionsAdmin.post('/applications/:id/status', async (c) => {
          SELECT ?1, ?2, ?3, ?4, 'STATUS_CHANGED', ?5, ?6, ?7
           WHERE EXISTS (SELECT 1 FROM applications WHERE id = ?2 AND status = ?6 AND updated_at = ?3)`,
       )
-      .bind(newId('ape'), row.id, iso(now), actor.user.id, row.status, to, note),
+      .bind(eventId, row.id, iso(now), actor.user.id, row.status, to, note),
   ])
   if ((update.meta.changes ?? 0) !== 1) return apiError(409, 'Someone else changed this application. Reload it and try again.')
+  if (notify) {
+    const programmeTitle = PROGRAMMES.find((p) => p.slug === row.programme)?.title ?? row.programme
+    await applicationDecisionEmail(db, emailSettings(c.env).mode, { ...row, programmeTitle }, to as 'ACCEPTED' | 'REJECTED', eventId, now).run()
+    deliverSoon(c)
+  }
   return c.json(await applicationDetail(db, row.id))
 })
 
@@ -132,9 +143,11 @@ admissionsAdmin.post('/applications/:id/account', async (c) => {
       eventStatement(db, row.id, actor.user.id, 'ACCOUNT_CREATED', null, null, 'Student account created, set-up link issued.', now),
     ],
     now,
+    emailSettings(c.env).mode,
   )
   if (!created.ok) return invalid(Object.fromEntries(created.problems.map((p) => [p.field, p.message])))
-  return c.json({ account: created.account, link: created.link }, 201)
+  deliverSoon(c)
+  return c.json({ account: created.account, link: created.link, email: created.email }, 201)
 })
 
 admissionsAdmin.get('/rsvps', async (c) => {

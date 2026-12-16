@@ -48,7 +48,7 @@ export function AdminAnnouncements() {
         <div className="flex flex-col gap-1.5">
           <h1 className="font-display text-[32px] leading-tight">Announcements</h1>
           <p className="max-w-[640px] text-[14px] text-muted">
-            Academy notices reach every student on a published course and, if you choose, every teacher. Teachers post to their own courses. Readers see them in the portal. Nothing is emailed yet.
+            Academy notices reach every student on a published course and, if you choose, every teacher. Teachers post to their own courses. Readers see them in the portal, and are emailed once when a post is published, unless they turned these emails off.
           </p>
         </div>
         <Button icon={<Megaphone className="size-4" aria-hidden />} onClick={() => setComposing('new')} disabled={!data}>

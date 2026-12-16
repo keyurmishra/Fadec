@@ -4,15 +4,15 @@ import { Link, useParams } from 'react-router'
 
 import { fmtDateTime } from '../account/format'
 import { Button } from '../components/Button'
-import { FormError, Input, Textarea } from '../components/Field'
+import { Checkbox, FormError, Input, Textarea } from '../components/Field'
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { Badge, Card, EmptyState, Kicker, Skeleton } from '../components/ui'
 import type { ApplicationDTO, ApplicationEventDTO, ApplicationStatus, CreateApplicantAccountResultDTO } from '../contracts/admissions'
-import type { PasswordLinkDTO } from '../contracts/auth'
+import type { AuthOptionsDTO } from '../contracts/email'
 import { authApi } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
-import { LinkModal } from './Accounts'
+import { LinkModal, type LinkValue } from './Accounts'
 import { StudentCoursesModal } from './StudentCourses'
 import { FUNDING_LABEL, STATUS_ACTION, STATUS_LABEL, STATUS_TONE, fmtDay } from './labels'
 
@@ -30,7 +30,7 @@ export function AdminApplicationDetail() {
   const [moving, setMoving] = useState<ApplicationStatus | null>(null)
   const [creating, setCreating] = useState(false)
   const [enrolling, setEnrolling] = useState(false)
-  const [link, setLink] = useState<{ link: PasswordLinkDTO; account: CreateApplicantAccountResultDTO['account'] } | null>(null)
+  const [link, setLink] = useState<LinkValue | null>(null)
   useDocumentTitle(load.status === 'ready' ? `${load.app.name} · Applications` : 'Application · Academy admin')
 
   const fetchApp = useCallback(async () => {
@@ -178,7 +178,7 @@ export function AdminApplicationDetail() {
           onClose={() => setCreating(false)}
           onCreated={(result) => {
             setCreating(false)
-            setLink({ link: result.link, account: result.account })
+            setLink({ link: result.link, account: result.account, email: result.email })
             fetchApp()
           }}
         />
@@ -267,11 +267,19 @@ function StatusModal({ app, to, noteRequired, onClose, onSaved, onStale }: Statu
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const decision = to === 'ACCEPTED' || to === 'REJECTED'
+  const [emailOn, setEmailOn] = useState<boolean | null>(null)
+  const [notify, setNotify] = useState(true)
+
+  // Whether email works here decides what the modal promises.
+  useEffect(() => {
+    if (decision) authApi.get<AuthOptionsDTO>('/api/auth/options').then((res) => setEmailOn(res.ok ? res.data.emailReset : false))
+  }, [decision])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setSaving(true)
-    const res = await authApi.post<ApplicationDTO>(`/api/admin/applications/${app.id}/status`, { status: to, note })
+    const res = await authApi.post<ApplicationDTO>(`/api/admin/applications/${app.id}/status`, { status: to, note, notify: decision && emailOn ? notify : false })
     setSaving(false)
     if (res.ok) return onSaved(res.data)
     if (res.status === 409) {
@@ -301,7 +309,7 @@ function StatusModal({ app, to, noteRequired, onClose, onSaved, onStale }: Statu
       <form id="status-form" onSubmit={submit} noValidate className="flex flex-col gap-4">
         <p className="text-[13.5px]">
           {to === 'ACCEPTED' && 'Accepting does not create an account. You can create the student’s account next, from this page.'}
-          {to === 'REJECTED' && 'The applicant is not told automatically: contact them yourself.'}
+          {to === 'REJECTED' && emailOn === false && 'Email is off in this environment, so the applicant is not told automatically: contact them yourself.'}
           {to === 'UNDER_REVIEW' && !noteRequired && 'Marks the application as being reviewed.'}
           {noteRequired && `This application was ${STATUS_LABEL[app.status].toLowerCase()}. Say why the decision is being reopened.`}
         </p>
@@ -313,6 +321,13 @@ function StatusModal({ app, to, noteRequired, onClose, onSaved, onStale }: Statu
           error={error}
           onChange={(e) => setNote(e.target.value)}
         />
+        {decision && emailOn && (
+          <Checkbox
+            label={`Email ${app.email} about this decision. The note above is not included.`}
+            checked={notify}
+            onChange={(e) => setNotify(e.target.checked)}
+          />
+        )}
       </form>
     </Modal>
   )

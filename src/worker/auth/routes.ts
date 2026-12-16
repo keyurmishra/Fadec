@@ -14,10 +14,14 @@ import { execute } from '../../teacher/sql'
 import type { Env } from '../env'
 import { apiError, badJson, invalid } from '../errors'
 import { readBody, secureRequest, str } from '../http'
-import { findPasswordLink, normaliseEmail, profilesOf, rolesOf, usePasswordLink, userByEmail, workspacesFor } from './accounts'
+import { findPasswordLink, normaliseEmail, passwordLinkStatements, profilesOf, rolesOf, usePasswordLink, userByEmail, workspacesFor } from './accounts'
 import { callerFrom, sessionDTO } from './identity'
 import { hashPassword, needsRehash, passwordProblem, TIMING_DECOY_HASH, verifyPassword } from './passwords'
-import { clear, clientIp, LINK_IP, record, retryAfter, SIGNIN_EMAIL, SIGNIN_IP } from './rate-limit'
+import { clear, clientIp, LINK_IP, record, RESET_EMAIL, RESET_IP, retryAfter, SIGNIN_EMAIL, SIGNIN_IP } from './rate-limit'
+import type { AuthOptionsDTO, EmailPreferencesDTO } from '../../contracts/email'
+import { isEmail } from '../../shared/validation'
+import { deliverSoon, emailSettings } from '../email'
+import { passwordLinkEmail, preferencesOf, savePreferences } from '../notifications'
 import {
   clearedSessionCookie,
   createSession,
@@ -201,3 +205,58 @@ auth.post('/password-link', async (c) => {
   return c.json({ ok: true, email: found.link.email })
 })
 
+
+/* ------------------------------ email (M9) ------------------------------ */
+
+/** What the sign-in page may offer. Self-service reset needs working email. */
+auth.get('/options', (c) => c.json({ emailReset: emailSettings(c.env).mode !== 'OFF' } satisfies AuthOptionsDTO))
+
+/*
+  "Email me a reset link". The answer is the same whether or not the email has
+  an account, so it cannot be used to find out who studies here. Limited per IP
+  and per email, counted on every request. An account without a password yet
+  gets a set-up link instead. A new link retires any earlier unused one.
+*/
+auth.post('/password-reset', async (c) => {
+  const body = await readBody(c.req.raw)
+  if (!body) return badJson()
+  const db = c.env.DB
+  const settings = emailSettings(c.env)
+  if (settings.mode === 'OFF') return apiError(409, 'Email is not set up here yet. Ask the academy office for a link.')
+  const email = normaliseEmail(str(body.email))
+  if (!isEmail(email)) return invalid({ email: 'Enter a valid email address.' })
+
+  const ip = clientIp((name) => c.req.header(name))
+  const wait = Math.max(await retryAfter(db, RESET_IP, ip), await retryAfter(db, RESET_EMAIL, email))
+  if (wait) return tooMany(wait, 'reset requests')
+  await record(db, RESET_IP, ip)
+  await record(db, RESET_EMAIL, email)
+
+  const user = await userByEmail(db, email)
+  if (user && user.status === 'ACTIVE') {
+    const now = Date.now()
+    const link = await passwordLinkStatements(db, user.id, user.password_hash ? 'RESET' : 'SET_UP', null, new URL(c.req.url).origin, now)
+    await db.batch([...link.statements, passwordLinkEmail(db, settings.mode, user, link.link, link.id, now)])
+    deliverSoon(c)
+  }
+  return c.json({ ok: true })
+})
+
+auth.get('/email-preferences', async (c) => {
+  const caller = await callerFrom(c)
+  if (!caller) return noSession()
+  c.header('cache-control', 'no-store')
+  return c.json(await preferencesOf(c.env.DB, caller.user.id))
+})
+
+auth.put('/email-preferences', async (c) => {
+  const caller = await callerFrom(c)
+  if (!caller) return noSession()
+  const body = await readBody(c.req.raw)
+  if (!body) return badJson()
+  if (typeof body.announcements !== 'boolean' || typeof body.marks !== 'boolean') {
+    return invalid({ announcements: 'Choose on or off for each kind of email.' })
+  }
+  const prefs: EmailPreferencesDTO = { announcements: body.announcements, marks: body.marks }
+  return c.json(await savePreferences(c.env.DB, caller.user.id, prefs))
+})

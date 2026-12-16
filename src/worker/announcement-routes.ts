@@ -16,6 +16,7 @@ import {
   allAnnouncements,
   announcementById,
   announcementDetail,
+  authorName,
   announcementFields,
   courseIdsOf,
   createAnnouncement,
@@ -36,7 +37,9 @@ import {
   type AnnouncementRow,
   type CourseOption,
 } from './announcements'
+import { deliverSoon, emailSettings } from './email'
 import type { Env } from './env'
+import { announcementEmails } from './notifications'
 import { apiError, badJson, invalid } from './errors'
 import { readBody } from './http'
 import { queryOne, type Db } from '../teacher/sql'
@@ -48,12 +51,23 @@ const withdrawnConflict = () => apiError(409, 'This announcement was withdrawn. 
 
 const options = (courses: CourseOption[]) => courses.map((c) => ({ id: c.id, title: c.title, archived: c.status === 'ARCHIVED' }))
 
-async function save(db: Db, actor: Actor, row: AnnouncementRow | null, body: Record<string, unknown>, courses: CourseOption[]) {
+type Ctx = { env: Env; executionCtx: { waitUntil(promise: Promise<unknown>): void }; req: { url: string } }
+
+async function save(c: Ctx, db: Db, actor: Actor, row: AnnouncementRow | null, body: Record<string, unknown>, courses: CourseOption[]) {
   const current = row ? { ...row, course_ids: await courseIdsOf(db, row.id) } : null
   const { values, errors } = announcementFields(body, { courses, office: actor.role === 'ADMIN', current })
   if (Object.keys(errors).length) return { errors }
   const saved = row ? await updateAnnouncement(db, actor, row, values) : await createAnnouncement(db, actor, values)
-  return { saved, publishedNow: saved.status === 'PUBLISHED' && row?.status !== 'PUBLISHED' }
+  const publishedNow = saved.status === 'PUBLISHED' && row?.status !== 'PUBLISHED'
+  if (publishedNow) {
+    // Emailed once, on publishing. Later edits are not emailed again.
+    const emails = await announcementEmails(db, emailSettings(c.env).mode, { ...saved, author: authorName(saved) }, new URL(c.req.url).origin)
+    if (emails.length) {
+      await db.batch(emails)
+      deliverSoon(c)
+    }
+  }
+  return { saved, publishedNow }
 }
 
 /* ------------------------------ teacher ---------------------------------- */
@@ -77,7 +91,7 @@ teacherAnnouncementRoutes.post('/announcements', async (c) => {
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
   const actor: Actor = { role: 'TEACHER', id: teacher.teacherId }
-  const result = await save(db, actor, null, body, await teacherCourses(db, teacher.teacherId))
+  const result = await save(c, db, actor, null, body, await teacherCourses(db, teacher.teacherId))
   if ('errors' in result) return invalid(result.errors!)
   return c.json(await announcementDetail(db, result.saved!, actor), 201)
 })
@@ -101,7 +115,7 @@ teacherAnnouncementRoutes.patch('/announcements/:id', async (c) => {
   if (!body) return badJson()
   if (row.status === 'WITHDRAWN') return withdrawnConflict()
   const actor: Actor = { role: 'TEACHER', id: teacher.teacherId }
-  const result = await save(db, actor, row, body, await teacherCourses(db, teacher.teacherId))
+  const result = await save(c, db, actor, row, body, await teacherCourses(db, teacher.teacherId))
   if ('errors' in result) return invalid(result.errors!)
   return c.json(await announcementDetail(db, result.saved!, actor))
 })
@@ -183,7 +197,7 @@ announcementAdmin.post('/announcements', async (c) => {
   const body = await readBody(c.req.raw)
   if (!body) return badJson()
   const actor = officeActor(admin)
-  const result = await save(db, actor, null, body, await everyCourse(db))
+  const result = await save(c, db, actor, null, body, await everyCourse(db))
   if ('errors' in result) return invalid(result.errors!)
   if (result.publishedNow) await db.batch([auditStatement(db, admin.user.id, 'ANNOUNCEMENT_PUBLISHED', null, result.saved!.title, Date.now(), null)])
   return c.json(await announcementDetail(db, result.saved!, actor), 201)
@@ -206,7 +220,7 @@ announcementAdmin.patch('/announcements/:id', async (c) => {
   if (row.status === 'WITHDRAWN') return withdrawnConflict()
   if (row.author_role !== 'ADMIN') return apiError(409, 'Only its teacher can edit this post. The office can withdraw it.')
   const actor = officeActor(admin)
-  const result = await save(db, actor, row, body, await everyCourse(db))
+  const result = await save(c, db, actor, row, body, await everyCourse(db))
   if ('errors' in result) return invalid(result.errors!)
   if (result.publishedNow) await db.batch([auditStatement(db, admin.user.id, 'ANNOUNCEMENT_PUBLISHED', null, result.saved!.title, Date.now(), null)])
   return c.json(await announcementDetail(db, result.saved!, actor))

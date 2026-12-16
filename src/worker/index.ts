@@ -19,6 +19,8 @@ import {
 } from '../teacher/assignments'
 import { studentAnnouncementRoutes, teacherAnnouncementRoutes } from './announcement-routes'
 import { studentFileRoutes, teacherFileRoutes } from './file-routes'
+import { deliverOutbox, deliverSoon, emailSettings } from './email'
+import { markReturnedEmail } from './notifications'
 import { DatabaseNotMigrated, demoEnabled, ensureDatabase } from '../teacher/db'
 import { apiError, apiNotFound, badJson, implausiblePath, invalid, serverError, unavailable } from './errors'
 import { assignmentsForStudent, MAX_ANSWER_LENGTH, saveAttempt, startAttempt, studentAssignment, submitAttempt } from '../teacher/student-assignments'
@@ -1084,6 +1086,11 @@ app.post('/api/teacher/submissions/:submissionId/publish', async (c) => {
   if (submission.score === null) return invalid({ score: 'Save a score before publishing the grade.' })
   const updated = await publishGrade(db, teacher.teacherId, submissionId)
   if (!updated) return submissionNotFound()
+  const emails = await markReturnedEmail(db, emailSettings(c.env).mode, submissionId, new URL(c.req.url).origin)
+  if (emails.length) {
+    await db.batch(emails)
+    deliverSoon(c)
+  }
   return c.json(updated)
 })
 
@@ -1578,4 +1585,19 @@ app.all('/api/*', () => apiNotFound())
 
 app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
 
-export default app
+/*
+  The cron trigger (every five minutes, see wrangler.jsonc) sends whatever the
+  outbox still holds: retries, emails held back by the daily limit, and any
+  that waitUntil did not finish.
+*/
+async function scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  ctx.waitUntil(
+    (async () => {
+      await ensureDatabase(env.DB, { seedDemo: demoEnabled(env) })
+      const result = await deliverOutbox(env.DB, emailSettings(env))
+      if (result.sent || result.failed || result.retrying || result.held) console.log('Email run:', JSON.stringify(result))
+    })().catch((error) => console.error('Scheduled email run failed:', error)),
+  )
+}
+
+export default { fetch: app.fetch, scheduled } satisfies ExportedHandler<Env>

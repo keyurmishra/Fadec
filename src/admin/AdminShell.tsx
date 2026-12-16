@@ -21,6 +21,7 @@ const NAV = [
   { to: '/admin/accounts', label: 'Accounts' },
   { to: '/admin/sign-ups', label: 'Sign-ups' },
   { to: '/admin/storage', label: 'Storage' },
+  { to: '/admin/email', label: 'Email' },
 ] as const
 
 export function AdminShell() {

@@ -7,14 +7,17 @@ import { FormError, Input } from '../components/Field'
 import { Card, Container, Kicker } from '../components/ui'
 import { useToast } from '../components/Toast'
 import type { UserSessionDTO, WorkspaceRole } from '../contracts/auth'
+import type { AuthOptionsDTO } from '../contracts/email'
 import { authApi, WORKSPACE_HOME } from '../lib/auth-api'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
-import { validateLogin } from '../shared/validation'
+import { isEmail, validateLogin } from '../shared/validation'
 
 /*
   One sign-in for everyone: email and password. Accounts are created by the
   academy office, which hands each person a one-time link to choose their
-  password; there is no registration here.
+  password; there is no registration here. Where email works, anyone can also
+  ask for a reset link by email: the answer never says whether the address has
+  an account.
 
   /learn/signin and /teach/signin render this page too, and ask to open the
   workspace they belong to when the account holds it. A `next` path inside
@@ -42,6 +45,8 @@ export function SignIn({ workspace }: { workspace?: WorkspaceRole }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [emailReset, setEmailReset] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   const land = (session: UserSessionDTO) => {
     const target = workspace && session.availableWorkspaces.includes(workspace) ? workspace : session.activeWorkspace
@@ -55,6 +60,9 @@ export function SignIn({ workspace }: { workspace?: WorkspaceRole }) {
       if (cancelled) return
       if (res.ok) land(res.data)
       else setChecking(false)
+    })
+    authApi.get<AuthOptionsDTO>('/api/auth/options').then((res) => {
+      if (!cancelled && res.ok) setEmailReset(res.data.emailReset)
     })
     return () => {
       cancelled = true
@@ -98,6 +106,8 @@ export function SignIn({ workspace }: { workspace?: WorkspaceRole }) {
             <p role="status" className="text-[13.5px] text-muted">
               Checking your session…
             </p>
+          ) : resetting ? (
+            <ResetRequest initialEmail={email} onBack={() => setResetting(false)} />
           ) : (
             <form onSubmit={submit} noValidate className="flex flex-col gap-5">
               <div className="flex flex-col gap-1">
@@ -118,12 +128,78 @@ export function SignIn({ workspace }: { workspace?: WorkspaceRole }) {
                 Sign in
               </Button>
               <p className="border-t border-line pt-4 text-[12px] leading-relaxed text-muted">
-                Forgotten your password, or never set one? Ask the academy office for a one-time link. Sessions end after 12 hours, or 2 hours without use.
+                Forgotten your password, or never set one?{' '}
+                {emailReset ? (
+                  <button type="button" className="font-medium text-fg underline decoration-line-strong underline-offset-4" onClick={() => setResetting(true)}>
+                    Email me a link
+                  </button>
+                ) : (
+                  'Ask the academy office for a one-time link.'
+                )}{' '}
+                Sessions end after 12 hours, or 2 hours without use.
               </p>
             </form>
           )}
         </Card>
       </Container>
     </section>
+  )
+}
+
+/** "Email me a link": the same answer for every address, so it reveals nothing about who has an account. */
+function ResetRequest({ initialEmail, onBack }: { initialEmail: string; onBack: () => void }) {
+  const [email, setEmail] = useState(initialEmail)
+  const [error, setError] = useState('')
+  const [fieldError, setFieldError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sentTo, setSentTo] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    setFieldError('')
+    if (!isEmail(email)) return setFieldError('Enter a valid email address.')
+    setSending(true)
+    const res = await authApi.post('/api/auth/password-reset', { email })
+    setSending(false)
+    if (!res.ok) {
+      setFieldError(res.fieldErrors?.email ?? '')
+      setError(res.fieldErrors ? '' : res.error)
+      return
+    }
+    setSentTo(email.trim())
+  }
+
+  if (sentTo) {
+    return (
+      <div className="flex flex-col gap-4" role="status">
+        <h2 className="font-display text-[22px] leading-tight">Check your email</h2>
+        <p className="text-[14px] leading-relaxed text-muted">
+          If <span className="text-fg">{sentTo}</span> has a FADEC account, a one-time link to choose a password is on its way. A reset link works for one hour. Nothing after a few minutes? Check spam, or ask the academy office.
+        </p>
+        <Button variant="secondary" className="self-start" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-display text-[22px] leading-tight">Email me a link</h2>
+        <p className="text-[13px] text-muted">Enter the email address you sign in with. We send a one-time link to choose a new password.</p>
+      </div>
+      <Input label="Email" type="email" autoComplete="username" value={email} error={fieldError} onChange={(e) => setEmail(e.target.value)} />
+      {error && <FormError>{error}</FormError>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" loading={sending}>
+          Send link
+        </Button>
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back to sign in
+        </Button>
+      </div>
+    </form>
   )
 }
