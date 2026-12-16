@@ -57,7 +57,7 @@ const SELECT_ASSIGNMENT = `
   FROM assignments a
   JOIN courses c ON c.id = a.course_id
   JOIN course_enrolments e ON e.course_id = c.id AND e.student_id = ?1 AND e.status = 'ACTIVE'
-  WHERE a.published_at IS NOT NULL`
+  WHERE a.published_at IS NOT NULL AND c.status <> 'ARCHIVED'`
 
 function viewStatus(row: StudentAssignmentRow, now = Date.now()): StudentAssignmentStatus {
   if (row.status === 'CLOSED') return 'CLOSED'
@@ -130,7 +130,7 @@ const SELECT_ATTEMPT = `
   JOIN assignments a ON a.id = s.assignment_id
   JOIN courses c ON c.id = a.course_id
   JOIN course_enrolments e ON e.course_id = c.id AND e.student_id = ?1 AND e.status = 'ACTIVE'
-  WHERE s.student_user_id = ?1 AND a.published_at IS NOT NULL`
+  WHERE s.student_user_id = ?1 AND a.published_at IS NOT NULL AND c.status <> 'ARCHIVED'`
 
 function attemptDto(row: AttemptRow): StudentAttemptDTO {
   const submitted = row.status === 'SUBMITTED'

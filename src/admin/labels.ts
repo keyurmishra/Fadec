@@ -1,3 +1,4 @@
+import type { CourseLevel, CourseStatus } from '../contracts/catalog'
 import type { ApplicationStatus } from '../contracts/admissions'
 import type { Tone } from '../components/ui'
 
@@ -33,3 +34,22 @@ export const FUNDING_LABEL: Record<string, string> = {
 /** "18 Jan 2027" for a calendar date, without shifting it by the viewer's time zone. */
 export const fmtDay = (day: string) =>
   day ? new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : ''
+
+
+export const COURSE_STATUS_LABEL: Record<CourseStatus, string> = {
+  DRAFT: 'Draft',
+  IN_REVIEW: 'In review',
+  PUBLISHED: 'Published',
+  UNPUBLISHED: 'Unpublished',
+  ARCHIVED: 'Archived',
+}
+
+export const COURSE_STATUS_TONE: Record<CourseStatus, Tone> = {
+  DRAFT: 'amber',
+  IN_REVIEW: 'blue',
+  PUBLISHED: 'lime',
+  UNPUBLISHED: 'neutral',
+  ARCHIVED: 'neutral',
+}
+
+export const LEVEL_LABEL: Record<CourseLevel, string> = { INTRODUCTORY: 'Introductory', INTERMEDIATE: 'Intermediate', ADVANCED: 'Advanced' }

@@ -1,4 +1,4 @@
-import { Copy, KeyRound, LogOut, Pencil, UserPlus } from 'lucide-react'
+import { BookOpen, Copy, KeyRound, LogOut, Pencil, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { fmtDateTime } from '../account/format'
@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast'
 import { Badge, Card, EmptyState, Kicker, Skeleton } from '../components/ui'
 import type { AdminAccountDTO, AdminActionDTO, AssignableRole, CreateAccountResultDTO, PasswordLinkDTO, UpdateAccountRequestDTO } from '../contracts/auth'
 import { authApi } from '../lib/auth-api'
+import { StudentCoursesModal } from './StudentCourses'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 
 /*
@@ -30,6 +31,13 @@ const ACTION_LABEL: Record<AdminActionDTO['action'], string> = {
   ROLES_CHANGED: 'Changed roles',
   PASSWORD_LINK_CREATED: 'Created a password link',
   SESSIONS_REVOKED: 'Signed out everywhere',
+  COURSE_CREATED: 'Created course',
+  COURSE_UPDATED: 'Edited course',
+  COURSE_REASSIGNED: 'Changed instructor',
+  COURSE_ARCHIVED: 'Archived course',
+  COURSE_RESTORED: 'Restored course',
+  STUDENTS_ENROLLED: 'Enrolled students',
+  STUDENT_WITHDRAWN: 'Withdrew a student',
 }
 
 type Load<T> = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; items: T[] }
@@ -45,6 +53,7 @@ export function AdminAccounts() {
   const [editing, setEditing] = useState<AdminAccountDTO | null>(null)
   const [link, setLink] = useState<{ link: PasswordLinkDTO; account: AdminAccountDTO } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [courses, setCourses] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([
@@ -153,6 +162,11 @@ export function AdminAccounts() {
                         <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" aria-hidden />} onClick={() => setEditing(a)}>
                           Edit
                         </Button>
+                        {a.studentProfileId && (
+                          <Button size="sm" variant="ghost" icon={<BookOpen className="size-3.5" aria-hidden />} onClick={() => setCourses(a.studentProfileId)}>
+                            Courses
+                          </Button>
+                        )}
                         {a.status === 'ACTIVE' && (
                           <Button size="sm" variant="ghost" icon={<KeyRound className="size-3.5" aria-hidden />} loading={busy === `link-${a.id}`} onClick={() => newLink(a)}>
                             {a.hasPassword ? 'Reset link' : 'Set-up link'}
@@ -184,6 +198,7 @@ export function AdminAccounts() {
               <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2">
                 <span>
                   <span className="font-medium">{ACTION_LABEL[item.action]}</span>
+                  {item.targetCourse && <span className="text-muted"> · {item.targetCourse}</span>}
                   {item.targetEmail && <span className="text-muted"> · {item.targetEmail}</span>}
                   {item.detail && <span className="text-muted"> · {item.detail}</span>}
                 </span>
@@ -219,6 +234,15 @@ export function AdminAccounts() {
         />
       )}
       {link && <LinkModal value={link} onClose={() => setLink(null)} />}
+      {courses && (
+        <StudentCoursesModal
+          studentId={courses}
+          onClose={() => {
+            setCourses(null)
+            load()
+          }}
+        />
+      )}
     </div>
   )
 }

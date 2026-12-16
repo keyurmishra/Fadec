@@ -272,6 +272,7 @@ export async function applicationDetail(db: Db, id: string): Promise<Application
     updatedAt: row.updated_at,
     history,
     allowedNext: allowedNext(row.status, row.user_id !== null),
+    studentId: row.user_id ? ((await queryOne<{ id: string }>(db, `SELECT id FROM students WHERE user_id = ?1`, row.user_id))?.id ?? null) : null,
     accountSuggestion:
       row.status === 'ACCEPTED' && !row.user_id
         ? { studentNo: await suggestStudentNo(db, row.programme, start || today(Date.now())), cohort: `${studentPrefix(row.programme)} ${intake?.cohort.label ?? row.cohort}` }

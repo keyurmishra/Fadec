@@ -15,7 +15,7 @@ export const SIGN_IN = '/signin'
 export const WORKSPACE_HOME: Record<WorkspaceRole, string> = {
   ACADEMY_ADMIN: '/admin/applications',
   TEACHER: '/teach/overview',
-  STUDENT: '/learn/assignments',
+  STUDENT: '/learn/courses',
 }
 
 export const WORKSPACE_LABEL: Record<WorkspaceRole, string> = {

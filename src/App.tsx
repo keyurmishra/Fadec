@@ -8,6 +8,8 @@ import { SetPassword } from './account/SetPassword'
 import { SignIn } from './account/SignIn'
 import { AdminAccounts } from './admin/Accounts'
 import { AdminApplicationDetail } from './admin/ApplicationDetail'
+import { AdminCourseDetail } from './admin/CourseDetail'
+import { AdminCourses } from './admin/Courses'
 import { AdminApplications } from './admin/Applications'
 import { AdminShell } from './admin/AdminShell'
 import { AdminSignUps } from './admin/SignUps'
@@ -26,9 +28,11 @@ import { Styleguide } from './pages/Styleguide'
 import { SubjectDetail as StudentSubjectDetail, Subjects as StudentSubjects } from './pages/Subjects'
 import { RequireStudent, StudentShell } from './learn/components/StudentShell'
 import { StudentAssignmentDetail } from './learn/pages/AssignmentDetail'
+import { StudentCourses } from './learn/pages/Courses'
 import { StudentAssignments } from './learn/pages/Assignments'
 import { StudentQuizDetail } from './learn/pages/QuizDetail'
 import { StudentQuizzes } from './learn/pages/Quizzes'
+import { TeacherStudents } from './teacher/pages/Students'
 import { RequireTeacher, TeacherShell } from './teacher/components/TeacherShell'
 import { TeacherAssignmentDetail } from './teacher/pages/AssignmentDetail'
 import { TeacherAssignments } from './teacher/pages/Assignments'
@@ -129,6 +133,8 @@ function AppRoutes() {
             <Route index element={<Navigate to="/admin/applications" replace />} />
             <Route path="applications" element={<AdminApplications />} />
             <Route path="applications/:id" element={<AdminApplicationDetail />} />
+            <Route path="courses" element={<AdminCourses />} />
+            <Route path="courses/:id" element={<AdminCourseDetail />} />
             <Route path="accounts" element={<AdminAccounts />} />
             <Route path="sign-ups" element={<AdminSignUps />} />
           </Route>
@@ -146,7 +152,8 @@ function AppRoutes() {
               </RequireStudent>
             }
           >
-            <Route index element={<Navigate to="/learn/assignments" replace />} />
+            <Route index element={<Navigate to="/learn/courses" replace />} />
+            <Route path="courses" element={<StudentCourses />} />
             <Route path="assignments" element={<StudentAssignments />} />
             <Route path="assignments/:assignmentId" element={<StudentAssignmentDetail />} />
             <Route path="quizzes" element={<StudentQuizzes />} />
@@ -199,17 +206,7 @@ function AppRoutes() {
                 />
               }
             />
-            <Route
-              path="students"
-              element={
-                <TeacherPlaceholder
-                  title="Students"
-                  phase="Phase 6"
-                  description="Everyone enrolled in your courses, and how each of them is doing."
-                  items={['Roster with assignment, quiz and lecture metrics', 'Individual student profile', 'At-risk filter', 'Message a student or send feedback']}
-                />
-              }
-            />
+            <Route path="students" element={<TeacherStudents />} />
             <Route
               path="announcements"
               element={

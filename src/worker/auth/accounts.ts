@@ -202,16 +202,17 @@ export async function accountById(db: Db, id: string, now = Date.now()): Promise
   return row && accountDTO(row)
 }
 
-export const auditStatement = (db: Db, actorId: string, action: AdminActionKind, targetId: string | null, detail: string, now = Date.now()) =>
+export const auditStatement = (db: Db, actorId: string, action: AdminActionKind, targetId: string | null, detail: string, now = Date.now(), courseId: string | null = null) =>
   db
-    .prepare(`INSERT INTO admin_actions (id, at, actor_user_id, action, target_user_id, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`)
-    .bind(newId('act'), iso(now), actorId, action, targetId, detail.slice(0, 500))
+    .prepare(`INSERT INTO admin_actions (id, at, actor_user_id, action, target_user_id, detail, target_course_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`)
+    .bind(newId('act'), iso(now), actorId, action, targetId, detail.slice(0, 500), courseId)
 
 export async function adminActions(db: Db, limit = 100): Promise<AdminActionDTO[]> {
   return query<AdminActionDTO>(
     db,
-    `SELECT a.id, a.at, a.action, actor.email AS actorEmail, target.email AS targetEmail, a.detail
+    `SELECT a.id, a.at, a.action, actor.email AS actorEmail, target.email AS targetEmail, course.title AS targetCourse, a.detail
        FROM admin_actions a JOIN users actor ON actor.id = a.actor_user_id LEFT JOIN users target ON target.id = a.target_user_id
+       LEFT JOIN courses course ON course.id = a.target_course_id
       ORDER BY a.at DESC, a.id DESC LIMIT ?1`,
     limit,
   )

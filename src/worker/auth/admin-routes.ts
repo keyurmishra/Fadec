@@ -30,6 +30,7 @@ import {
   userById,
 } from './accounts'
 import { admissionsAdmin } from '../admissions-routes'
+import { enrolmentAdmin } from '../enrolment-routes'
 import { adminFrom, callerFrom, type Caller } from './identity'
 import { revokeAllStatement } from './sessions'
 
@@ -64,6 +65,8 @@ const describeRoles = (roles: AssignableRole[]) => (roles.length ? roles.join(',
 
 // Applications, RSVPs and newsletter sign-ups, behind the same admin check.
 admin.route('/', admissionsAdmin)
+// Courses and enrolment, likewise.
+admin.route('/', enrolmentAdmin)
 
 admin.get('/accounts', async (c) => {
   c.header('cache-control', 'no-store')
